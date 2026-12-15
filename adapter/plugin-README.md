@@ -42,7 +42,8 @@ z. B. `Füge dem Login-Formular Eingabevalidierung hinzu, mit Tests` oder mit
 - 106 Skills, darunter `hve-squad:squad`, die RPI-Skills, `code-review` und
   `hve-rules` (die Copilot-Rules von HVE Core)
 - Hooks: Freigabe-Haltepunkt vor `git push`, Deploy, Merge usw.; Schutz der
-  append-only-Dateien des Squad-States; Statushinweis beim Sitzungsstart
+  append-only-Dateien des Squad-States; Statushinweis beim Sitzungsstart;
+  `hve-rules-gate`, das vor dem Schreiben einer Datei die passenden Rules lesen lässt
 - `squad-ps`: Hilfsbefehl, der die Squad-PowerShell-Skripte startet
 
 ## Optional
@@ -58,8 +59,8 @@ z. B. `Füge dem Login-Formular Eingabevalidierung hinzu, mit Tests` oder mit
 Packs, extern installierte Rollen (QA, GitHub Actions Expert, AWS),
 `routing=ranked|economy|manual`, `cost-ceiling`, Federation, Connectoren, Watch Mode,
 Squad Studio, exakte Verbrauchsdaten (der Ledger nutzt Schätzwerte, weil Claude Code
-keine Copilot-Sitzungsprotokolle schreibt). Rules wirken nicht automatisch wie in
-Copilot, sondern über den Skill `hve-rules`.
+keine Copilot-Sitzungsprotokolle schreibt). Rules werden nicht eingeblendet wie in
+Copilot: Der Hook weist eine Änderung ab, bis der Agent die passenden Rules gelesen hat.
 
 Lizenzen: überwiegend MIT; 28 Skills stehen ganz oder teilweise unter CC BY, CC BY-SA,
 Apache 2.0 oder OGL v3.0 und sind unverändert übernommen. Siehe `PORT-NOTICE.md`.

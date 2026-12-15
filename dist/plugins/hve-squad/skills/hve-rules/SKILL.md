@@ -1,16 +1,17 @@
 ---
 name: hve-rules
-description: HVE Core rules that GitHub Copilot applies automatically by file path, such as Markdown and writing style, Python, C#, Rust, Bicep, Terraform and the .copilot-tracking artifact formats. Use before creating or editing a file, and follow every rule whose glob matches its path.
+description: HVE Core rules that GitHub Copilot applies automatically by file path, such as Markdown and writing style, Python, C#, Rust, Bicep, Terraform and the .copilot-tracking artifact formats. A hook names the matching rules when a file is read or changed; use this skill to look rules up ahead of time.
 license: MIT
 ---
 
 # HVE Core rules
 
 GitHub Copilot loads these rules on its own when a file that matches a rule's
-`applyTo` glob is being read or written. Claude Code has no such mechanism for
-plugins, so check this table before you create or edit a file, read each rule
-whose glob matches the path, and follow it. "on request" rules apply when a
-task or another rule names them. The rule files are in `${CLAUDE_SKILL_DIR}/rules/`.
+`applyTo` glob is being read or written. In this port the `hve-rules-gate`
+hook does the same job: the first time you read or change a matching file, it
+names the rules to read, and it turns away changes until you have read them
+(at most three times per rule and agent). Use this table to look rules up ahead of time. "on request" rules apply
+when a task or another rule names them. The rule files are in `${CLAUDE_SKILL_DIR}/rules/`.
 
 | Rule | Applies to | Purpose |
 |---|---|---|

@@ -2,7 +2,8 @@
 # Offline smoke test of the converted plugin's deterministic layer.
 # No model is called: it runs the squad scripts the coordinator would run for
 # one default-profile turn sequence, checks every profile's cast and a full-profile
-# dispatch plan, checks the converted agents, and runs the three hook adapters.
+# dispatch plan, checks the converted agents, and runs the hook adapters and
+# the rules gate.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 plugin="${1:-$here/dist/plugins/hve-squad}"
@@ -41,6 +42,7 @@ for f in "$plugin"/agents/*.agent.md; do
 done
 check "agents: name equals file stem ($(ls "$plugin"/agents | wc -l) agents)" "[ $names_ok = 1 ]"
 check "agents: every preloaded skill is shipped" "[ $skills_ok = 1 ]"
+check "skills: squad skill carries the Claude Code host section" "grep -q '^## Claude Code Host$' \"$plugin/skills/squad/SKILL.md\""
 check "skills: hve-rules lists every rule file" \
   "[ \$(ls \"$plugin/skills/hve-rules/rules\" | wc -l) = \$(grep -c '^| \[' \"$plugin/skills/hve-rules/SKILL.md\") ]"
 
@@ -124,6 +126,34 @@ out="$(printf '%s' "{\"cwd\":\"$repo\",\"tool_name\":\"Edit\",\"tool_input\":{\"
 check "hook: ordinary edit emits nothing" "[ -z \"\$out\" ]"
 out="$(printf '%s' "{\"cwd\":\"$repo\",\"hook_event_name\":\"SessionStart\"}" | bash "$hk" SessionStart session-start-check)"
 check "hook: session start reports single squad" "printf '%s' \"\$out\" | jq -e '.hookSpecificOutput.additionalContext | test(\"single squad\")' >/dev/null"
+
+# 6b. Rules gate: names the matching rules, turns away the first change, lets
+# it through once the rules are read, keeps state per agent context
+gate="$plugin/hooks/hve-rules-gate.sh"; rdir="$plugin/skills/hve-rules/rules"
+export TMPDIR="$work/tmp"; mkdir -p "$TMPDIR"; unset CLAUDE_PROJECT_DIR
+ev(){ printf '{"session_id":"smoke","hook_event_name":"%s","cwd":"%s","agent_id":"%s","tool_name":"%s","tool_input":{"file_path":"%s"}}' "$1" "$repo" "$2" "$3" "$4"; }
+check "rules index: one line per rule with a glob" "[ \$(wc -l < \"$plugin/hooks/hve-rules.tsv\") = \$(ls \"$rdir\" | wc -l) ]"
+out="$(ev PreToolUse a1 Write "$repo/src/new.py" | bash "$gate")"
+check "rules gate: first .py write denied" "[ \"\$(printf '%s' \"\$out\" | jq -r .hookSpecificOutput.permissionDecision)\" = deny ]"
+check "rules gate: names python-script, python-tests, uv-projects" \
+  "printf '%s' \"\$out\" | jq -r .hookSpecificOutput.permissionDecisionReason | grep -c 'rules/\\(python-script\\|python-tests\\|uv-projects\\)\\.md' | grep -qx 3"
+out="$(ev PreToolUse a1 Write "$repo/src/other.py" | bash "$gate")"
+check "rules gate: parallel write of another .py file also denied" "[ \"\$(printf '%s' \"\$out\" | jq -r .hookSpecificOutput.permissionDecision)\" = deny ]"
+ev PreToolUse a1 Write "$repo/src/new.py" | bash "$gate" >/dev/null
+out="$(ev PreToolUse a1 Write "$repo/src/new.py" | bash "$gate")"
+check "rules gate: after three denials the change goes through" "[ -z \"\$out\" ]"
+out="$(ev PreToolUse a2 Edit "$repo/src/calc.py" | bash "$gate")"
+check "rules gate: other agent context is denied on its own" "[ \"\$(printf '%s' \"\$out\" | jq -r .hookSpecificOutput.permissionDecision)\" = deny ]"
+for r in markdown writing-style; do ev PostToolUse a3 Read "$rdir/$r.md" | bash "$gate" >/dev/null; done
+out="$(ev PreToolUse a3 Write "$repo/docs/guide.md" | bash "$gate")"
+check "rules gate: rules already read, write goes through" "[ -z \"\$out\" ]"
+out="$(ev PostToolUse a4 Read "$repo/infra/main.tf" | bash "$gate")"
+check "rules gate: reading a .tf file adds a note naming terraform" \
+  "printf '%s' \"\$out\" | jq -e '.hookSpecificOutput.additionalContext | test(\"rules/terraform.md\")' >/dev/null"
+out="$(ev PreToolUse a5 Write "$repo/data.json" | bash "$gate")"
+check "rules gate: file without rules emits nothing" "[ -z \"\$out\" ]"
+out="$(ev PreToolUse a5 Write "$work/elsewhere/helper.py" | bash "$gate")"
+check "rules gate: file outside the project emits nothing" "[ -z \"\$out\" ]"
 
 echo "----"; echo "passed $pass, failed $fail"
 [ "$fail" -eq 0 ]

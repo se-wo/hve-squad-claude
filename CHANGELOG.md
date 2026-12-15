@@ -2,6 +2,29 @@
 
 Versions follow `<upstream version>-claude.<port revision>`.
 
+## [0.23.1-claude.3] - 2026-12-15
+
+### Added
+
+- `hve-rules-gate` hook: applies the 42 HVE Core rules by path, as Copilot
+  does. Reading a matching file adds a note naming the rules; changing it is
+  turned away until the agent has read them (at most three times per rule and
+  agent context). State is kept per agent and reset after `/clear` and
+  compaction. The build turns the `applyTo` globs into `hooks/hve-rules.tsv`.
+- Smoke test covers the rules gate.
+
+### Fixed
+
+- Invoking `/hve-squad:squad` from the main session gave the model none of the
+  Claude Code host notes, so it ran `pwsh -File` instead of `squad-ps` and had
+  no agent-type mapping. The squad skill now ends with a short host section
+  that sends the main session to the coordinator charter.
+
+### Changed
+
+- Host notes and the `hve-rules` skill describe the hook instead of asking
+  agents to check the rule table themselves.
+
 ## [0.23.1-claude.2] - 2026-12-15
 
 ### Added

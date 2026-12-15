@@ -37,6 +37,7 @@ mitkopiert; siehe `NOTICE.md`.
 | `port.json` | Herausgeber, Repo-URL und Port-Revision (landen in `plugin.json` und `marketplace.json`) |
 | `adapter/host-notes/` | Abschnitt, der an jeden Agenten angehängt wird: übersetzt Copilot-Begriffe (task/runSubagent, Modelle, Memory, Pfade, Rules, MCP) nach Claude Code |
 | `adapter/make-icon.py`, `adapter/icon.png` | Plugin-Icon und das Skript, das es zeichnet |
+| `adapter/hooks/hve-rules-gate.sh` | eigener Hook, der vor dem Ändern einer Datei die passenden Rules lesen lässt |
 | `adapter/hooks/claude-adapter.sh` | übersetzt Ein- und Ausgabe der Upstream-Hooks; verwirft „allow“, damit normale Rückfragen erhalten bleiben |
 | `adapter/bin/squad-ps` | startet die Squad-PowerShell-Skripte aus dem installierten Plugin |
 | `adapter/plugin-README.md` | README im Plugin |
@@ -119,8 +120,9 @@ schlägt fehl, wenn `dist/` nicht zum Build passt. Nutzer holen das Update mit
    `.github/instructions/…`) zeigen danach auf die Plugin-Struktur, in Agenten und `SKILL.md`
    über `${CLAUDE_PLUGIN_ROOT}`.
 3. **Rules:** Die 42 Copilot-Anweisungen, die Copilot je nach Dateipfad automatisch einblendet,
-   stehen im Skill `hve-squad:hve-rules`. Die Agenten werden angewiesen, ihn vor dem Schreiben
-   einer Datei zu prüfen.
+   stehen im Skill `hve-squad:hve-rules`. Ihre `applyTo`-Globs werden beim Build in reguläre
+   Ausdrücke übersetzt (`hooks/hve-rules.tsv`); der Hook `hve-rules-gate` setzt sie durch
+   (siehe unten).
 4. **Skills mit anderer Lizenz als MIT** werden unverändert kopiert; in ihnen werden keine Pfade
    umgeschrieben.
 5. **Vier Parser-Patches** in `SquadCoordinator.psm1`, `Write-SquadHandoff.ps1` und
@@ -128,9 +130,33 @@ schlägt fehl, wenn `dist/` nicht zum Build passt. Nutzer holen das Update mit
    dass seine Stelle genau einmal vorkommt; ändert sich Upstream, bricht der Build ab statt still
    falsch zu bauen.
 6. **Host-Hinweise** am Ende jedes Agenten.
-7. **Drei Hooks** über den Adapter: `impactful-action-gate` (fragt vor `git push`, Deploy, Merge,
-   `rm -rf` usw.), `state-write-guard` (verweigert das Überschreiben von `decisions.md` und
-   History-Dateien), `session-start-check`.
+7. **Drei Upstream-Hooks** über den Adapter: `impactful-action-gate` (fragt vor `git push`,
+   Deploy, Merge, `rm -rf` usw.), `state-write-guard` (verweigert das Überschreiben von
+   `decisions.md` und History-Dateien), `session-start-check`.
+8. **Eigener Hook `hve-rules-gate`** für die Rules, siehe nächster Abschnitt.
+
+## Wie die Rules wirken
+
+Copilot blendet eine Rule ein, sobald eine passende Datei gelesen oder geschrieben wird.
+Claude-Code-Plugins können keine pfadbezogenen Rules mitliefern, und Hook-Kontext ist auf
+10.000 Zeichen begrenzt, während einzelne Rules bis zu 44 KB groß sind. Der Hook verweist
+deshalb auf die Rule-Dateien, statt sie einzufügen, und merkt sich pro Agentenkontext, was
+gelesen wurde:
+
+| Ereignis | Verhalten |
+| --- | --- |
+| `Read` einer Rule-Datei | Rule gilt in diesem Agentenkontext als gelesen |
+| `Read` einer Datei, auf die Rules passen | Hinweis mit den ungelesenen Rule-Dateien |
+| `Write`, `Edit`, `MultiEdit`, `NotebookEdit` auf eine solche Datei | abgewiesen, solange eine passende Rule ungelesen ist; die Begründung nennt die Dateien. Höchstens dreimal pro Rule und Agent, danach geht die Änderung durch |
+| `SessionStart` nach `/clear` oder Kompaktierung | Stand des Hauptkontexts wird vergessen |
+
+Wie Copilot wendet der Hook Rules nur auf Dateien im Projektverzeichnis an. Jeder Subagent
+hat seinen eigenen Stand (`agent_id`). Der Stand liegt unter
+`$TMPDIR/hve-squad-rules/<session>/`. Dateien, die per Bash geschrieben werden, prüft der
+Hook nicht; das tut Copilot im Terminal auch nicht.
+
+Kosten: Für `.copilot-tracking/**/*.md` gelten fünf Rules mit zusammen gut 40 KB, also
+etwa 11.000 Token pro Agent, der dort schreibt. Copilot lädt dieselben Rules.
 
 ## Live-Läufe
 
@@ -139,6 +165,7 @@ Mit `claude -p`, Sonnet und vorher angelegtem Squad, je in einem kleinen Testrep
 | Profil | Auftrag | Ablauf | Ergebnis | Kosten |
 | --- | --- | --- | --- | --- |
 | `product` | PRD für wiederkehrende Aufgaben | Researcher, Lead, PRD Builder, Functional Planner, Reviewer, dann Nacharbeit | PRD, Work Items, Review | 2,32 $ |
+| `default` (mit `hve-rules-gate`) | `slugify` mit Tests, gestartet über `/hve-squad:squad` | Researcher, Lead, Implementor, Reviewer | Rules von allen vier Agenten gelesen, drei Abweisungen; 47 Tests grün | 1,95 $ |
 | `security` | `auth.py` härten (MD5, Vergleich ohne konstante Zeit, Path Traversal) | Researcher, Lead, Implementor, Reviewer, Nacharbeit, zweites Review | scrypt mit PBKDF2-Fallback, `compare_digest`, Namens-Allowlist; 56 Tests grün | 3,56 $ |
 
 Beim Security-Lauf hat der Lead den Auftrag als Implementierung geplant. Den Security
@@ -148,8 +175,8 @@ Planner hat er deshalb nicht beauftragt, obwohl er im Team steht. Ein Assessment
 ## Grenzen dieser Version
 
 - Keine Packs und keine extern installierten Rollen (`qa-engineer`, `release-engineer`, AWS).
-- Rules wirken nicht automatisch wie in Copilot, sondern nur, wenn ein Agent den Skill
-  `hve-rules` liest.
+- Rules werden über den Hook durchgesetzt, nicht eingeblendet: Ein Agent schreibt eine
+  passende Datei erst, nachdem er die Rules gelesen hat. Bash-Schreibzugriffe prüft der Hook nicht.
 - Kein Modellrouting (`ranked`/`economy`/`manual`), kein Kostendeckel, keine Federation,
   keine Connectoren, kein Watch Mode.
 - Der Verbrauchs-Ledger nutzt Schätzwerte: `SquadUsage.psm1` liest Copilot-Sitzungsprotokolle,

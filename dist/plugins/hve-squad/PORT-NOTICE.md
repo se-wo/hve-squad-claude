@@ -55,7 +55,9 @@ third-party/:
   .github/instructions) rewritten to this plugin's layout in agents and in
   MIT-licensed skills and rules.
 * Skills flattened to skills/<name>/. HVE Core rules (Copilot instructions)
-  collected in the skills/hve-rules skill.
+  collected in the skills/hve-rules skill; the hooks/hve-rules-gate.sh hook
+  added by this port makes agents read the matching rules before they change
+  a file.
 * SquadCoordinator.psm1, Write-SquadHandoff.ps1 and Resolve-SquadModelRoute.ps1
   read squad-name/squad-model; three hook scripts wrapped by
   hooks/claude-adapter.sh; bin/squad-ps added.

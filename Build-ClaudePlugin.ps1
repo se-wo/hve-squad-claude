@@ -334,10 +334,27 @@ foreach ($n in $skillDirs.Keys) {
     }
 }
 Remove-Item (Join-Path $plugin 'skills/squad/extensions') -Recurse -Force -ErrorAction SilentlyContinue
+# The squad skill is also invoked straight from the main session (/hve-squad:squad),
+# which has no agent charter and therefore none of the agents' host notes.
+$squadSkill = Join-Path $plugin 'skills/squad/SKILL.md'
+Write-Utf8 $squadSkill (([IO.File]::ReadAllText($squadSkill).TrimEnd()) + "`n" + (Get-Content (Join-Path $adapter 'host-notes/skill.md') -Raw))
 
+# applyTo glob -> POSIX ERE for the hve-rules-gate hook (bash =~). The upstream
+# globs use only literals, `*` and `**`; anything else stops the build.
+function ConvertTo-RuleRegex([string]$Glob) {
+    if ($Glob -match '[{}\[\]?!]') { throw "applyTo glob '$Glob' uses syntax the rules hook does not support." }
+    $r = [regex]::Escape($Glob)
+    $r = $r.Replace('\*\*/', "`u{1}").Replace('\*\*', "`u{2}").Replace('\*', '[^/]*')
+    $r.Replace("`u{1}", '(.*/)?').Replace("`u{2}", '.*')
+}
+$ruleIndex = [Collections.Generic.List[string]]::new()
 $ruleRows = foreach ($base in $rules.Keys) {
     $text = [IO.File]::ReadAllText($rules[$base])
     $doc = Split-Frontmatter $text $base
+    if ($doc.Fields['applyTo']) {
+        $res = $doc.Fields['applyTo'].Trim().Trim('"', "'") -split '\s*,\s*' | Where-Object { $_ } | ForEach-Object { ConvertTo-RuleRegex $_ }
+        $ruleIndex.Add("$base`t^($($res -join '|'))$")
+    }
     $glob = if ($doc.Fields['applyTo']) { ($doc.Fields['applyTo'].Trim().Trim('"', "'") -split '\s*,\s*' | ForEach-Object { "``$_``" }) -join ', ' } else { 'on request' }
     $desc = ((($doc.Fields['description'] -replace '^\s*[>|][-+]?', '') -replace '\s+', ' ').Trim().Trim('"', "'")) -replace '\|', '\|'
     New-Item -ItemType Directory -Force -Path (Join-Path $plugin 'skills/hve-rules/rules') | Out-Null
@@ -347,17 +364,18 @@ $ruleRows = foreach ($base in $rules.Keys) {
 Write-Utf8 (Join-Path $plugin 'skills/hve-rules/SKILL.md') @"
 ---
 name: hve-rules
-description: HVE Core rules that GitHub Copilot applies automatically by file path, such as Markdown and writing style, Python, C#, Rust, Bicep, Terraform and the .copilot-tracking artifact formats. Use before creating or editing a file, and follow every rule whose glob matches its path.
+description: HVE Core rules that GitHub Copilot applies automatically by file path, such as Markdown and writing style, Python, C#, Rust, Bicep, Terraform and the .copilot-tracking artifact formats. A hook names the matching rules when a file is read or changed; use this skill to look rules up ahead of time.
 license: MIT
 ---
 
 # HVE Core rules
 
 GitHub Copilot loads these rules on its own when a file that matches a rule's
-``applyTo`` glob is being read or written. Claude Code has no such mechanism for
-plugins, so check this table before you create or edit a file, read each rule
-whose glob matches the path, and follow it. "on request" rules apply when a
-task or another rule names them. The rule files are in ```${CLAUDE_SKILL_DIR}/rules/``.
+``applyTo`` glob is being read or written. In this port the ``hve-rules-gate``
+hook does the same job: the first time you read or change a matching file, it
+names the rules to read, and it turns away changes until you have read them
+(at most three times per rule and agent). Use this table to look rules up ahead of time. "on request" rules apply
+when a task or another rule names them. The rule files are in ```${CLAUDE_SKILL_DIR}/rules/``.
 
 | Rule | Applies to | Purpose |
 |---|---|---|
@@ -404,16 +422,26 @@ foreach ($s in 'session-start-check', 'impactful-action-gate', 'state-write-guar
     Copy-Item (Join-Path $cb "hooks/scripts/$s.sh") (Join-Path $plugin 'hooks/scripts')
 }
 Copy-Item (Join-Path $adapter 'hooks/claude-adapter.sh') (Join-Path $plugin 'hooks')
+Copy-Item (Join-Path $adapter 'hooks/hve-rules-gate.sh') (Join-Path $plugin 'hooks')
+Write-Utf8 (Join-Path $plugin 'hooks/hve-rules.tsv') (($ruleIndex -join "`n") + "`n")
 Copy-Item (Join-Path $adapter 'bin/squad-ps') (Join-Path $plugin 'bin')
 # Plugin icon (adapter/make-icon.py draws it); the validator finds it at this path.
 Copy-Item (Join-Path $adapter 'icon.png') (Join-Path $plugin '.claude-plugin/icon.png')
 $hook = { param($ev, $stem) [ordered]@{ type = 'command'; command = "bash `"`${CLAUDE_PLUGIN_ROOT}/hooks/claude-adapter.sh`" $ev $stem"; timeout = 10 } }
+$gate = [ordered]@{ type = 'command'; command = "bash `"`${CLAUDE_PLUGIN_ROOT}/hooks/hve-rules-gate.sh`""; timeout = 10 }
 $hooks = [ordered]@{
     hooks = [ordered]@{
-        SessionStart = @([ordered]@{ hooks = @(& $hook 'SessionStart' 'session-start-check') })
+        SessionStart = @(
+            [ordered]@{ hooks = @(& $hook 'SessionStart' 'session-start-check') }
+            [ordered]@{ matcher = 'clear|compact'; hooks = @($gate) }
+        )
         PreToolUse   = @(
             [ordered]@{ matcher = 'Bash|PowerShell'; hooks = @(& $hook 'PreToolUse' 'impactful-action-gate') }
             [ordered]@{ matcher = 'Write|Edit'; hooks = @(& $hook 'PreToolUse' 'state-write-guard') }
+            [ordered]@{ matcher = 'Write|Edit|MultiEdit|NotebookEdit'; hooks = @($gate) }
+        )
+        PostToolUse  = @(
+            [ordered]@{ matcher = 'Read'; hooks = @($gate) }
         )
     }
 }
@@ -492,7 +520,9 @@ $($licenseRows -join "`n")
   .github/instructions) rewritten to this plugin's layout in agents and in
   MIT-licensed skills and rules.
 * Skills flattened to skills/<name>/. HVE Core rules (Copilot instructions)
-  collected in the skills/hve-rules skill.
+  collected in the skills/hve-rules skill; the hooks/hve-rules-gate.sh hook
+  added by this port makes agents read the matching rules before they change
+  a file.
 * SquadCoordinator.psm1, Write-SquadHandoff.ps1 and Resolve-SquadModelRoute.ps1
   read squad-name/squad-model; three hook scripts wrapped by
   hooks/claude-adapter.sh; bin/squad-ps added.
