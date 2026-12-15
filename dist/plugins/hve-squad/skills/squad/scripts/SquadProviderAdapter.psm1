@@ -1184,7 +1184,7 @@ function New-SquadIsolatedLaunchSpec {
 
             $argsList = [System.Collections.Generic.List[string]]::new()
             $argsList.Add('-y')
-            $argsList.Add('@azure-devops/mcp')
+            $argsList.Add('@azure-devops/mcp@2.8.1')
             $argsList.Add($org)
             if (-not [string]::IsNullOrWhiteSpace($tenant)) {
                 $argsList.Add('--tenant')

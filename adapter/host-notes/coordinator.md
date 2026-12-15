@@ -64,4 +64,9 @@ mechanics and the rules above for everything else.
   skills appear at once only if `.claude/skills/` existed when the session
   started. When the receipt says `restartRequired`, tell the user to restart
   before you dispatch the new agent or skill.
+* **Connections.** After `hve-squad:squad-connection-setup` writes a binding,
+  tell the user what activates it: for Azure DevOps, starting Claude Code with
+  `HVE_SQUAD_ADO_BINDING=<bindingId>` and the binding's token variable set;
+  for Azure and GitHub, `squad-ps Test-SquadClaudeConnection.ps1 -CliLogin
+  <bindingId>`, which shows where to sign in or which variable to set.
 {{COMMON_NOTES}}

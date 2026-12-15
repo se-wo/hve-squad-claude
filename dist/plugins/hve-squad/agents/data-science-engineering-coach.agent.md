@@ -282,8 +282,15 @@ Copilot. The rules above stay authoritative; this section only maps host terms.
   or change it, and turns away changes to that file until you have read them.
   When that happens, read each listed rule file with the Read tool, follow it,
   and make the change again. The `hve-squad:hve-rules` skill lists every rule.
-* **MCP tools.** Tools named `mcp__github__*`, `mcp__ado__*` and
-  `mcp__microsoft-docs__*` exist only when the user has configured MCP servers
-  named `github`, `ado` (Azure DevOps) or `microsoft-docs` (Microsoft Learn).
-  If one is missing, say so once and continue with what is available; never
-  substitute another way of writing to GitHub, Azure DevOps or Jira.
+* **MCP tools and connections.** Azure DevOps tools are
+  `mcp__plugin_hve-squad_ado__*`. That server runs only for the connection
+  binding the user selected and has no tools otherwise; pass the bound
+  `project` explicitly in every call. `mcp__github__*` and
+  `mcp__microsoft-docs__*` exist only when the user has configured servers
+  named `github` or `microsoft-docs`. A hook keeps squad agents on their
+  connection bindings: it turns away MCP servers that are not bound (except
+  read-only Microsoft Learn) and runs `az`, `azd` and `gh` with the binding's
+  own login, or asks the user first when there is no binding. When a call is
+  turned away or a tool is missing, say so once and continue with what is
+  available; never substitute another way of reaching GitHub, Azure DevOps,
+  Azure or Jira, and never try to log in yourself.

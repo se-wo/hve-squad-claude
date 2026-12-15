@@ -9,7 +9,7 @@
       "name": "hve-squad",
       "source": "./dist/plugins/hve-squad",
       "description": "Unofficial Claude Code port of HVE Squad (microsoft/hve-squad): a coordinator that casts a squad from eleven profiles (default, full, security, design, accessibility, architecture, azure, modernization, compliance, operations, product), gated Research-Plan-Implement-Review, and squad state under .copilot-tracking/squad/. All thirteen packs; their skills install with APM (--target claude), external agents are converted for Claude Code on install.",
-      "version": "0.23.1-claude.4"
+      "version": "0.23.1-claude.5"
     }
   ]
 }

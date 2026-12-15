@@ -52,8 +52,9 @@ z. B. `Füge dem Login-Formular Eingabevalidierung hinzu, mit Tests` oder mit
 - Python 3 und Node.js für einzelne Skills; Azure CLI, Bicep oder Terraform für die
   Azure-Rollen. Deployer, As-Built Author und Azure Diagnose brauchen zuerst ein
   verbundenes Azure-Ziel (`hve-squad:squad-connection-setup`).
-- MCP-Server namens `github`, `ado` und `microsoft-docs` für Agenten, die GitHub,
-  Azure DevOps oder Microsoft Learn direkt abfragen.
+- Eine Azure-DevOps-Bindung für den mitgelieferten Server `ado` (siehe unten) und eigene
+  MCP-Server namens `github` und `microsoft-docs` für Agenten, die GitHub oder Microsoft Learn
+  direkt abfragen. `github` müssen Squad-Agenten freigegeben bekommen (`HVE_SQUAD_MCP_ALLOW=github`).
 
 ## Packs
 
@@ -65,6 +66,22 @@ installiert der Coordinator nach Rückfrage:
 - **Externe Agenten** (AWS, QA, GitHub Actions Expert, Power Platform, M365) aus
   `github/awesome-copilot` nach `.claude/agents/`, umgebaut für Claude Code. Danach
   `claude --continue`, weil Claude Code Agenten nur beim Start lädt.
+
+## Verbindungen
+
+Squad-Agenten arbeiten nicht mit deinen Anmeldungen, sondern mit Verbindungsbindungen
+(`hve-squad:squad-connection-setup` legt sie an):
+
+- **Azure DevOps** über den mitgelieferten Server `ado`. Er startet nur, wenn
+  `HVE_SQUAD_ADO_BINDING=<bindingId>` und die Token-Variable der Bindung gesetzt sind, und
+  prüft jeden Aufruf gegen Rolle, Operation und Projekt.
+- **`az`, `azd`, `gh`** laufen mit dem eigenen Konfigurationsordner der Bindung
+  (`squad-ps Test-SquadClaudeConnection.ps1 -CliLogin <bindingId>` zeigt ihn). Ohne Bindung
+  fragt Claude Code nach.
+- **Andere MCP-Server** und claude.ai-Konnektoren sind für Squad-Agenten gesperrt, außer
+  Microsoft Learn und Servern in `HVE_SQUAD_MCP_ALLOW`.
+
+`HVE_SQUAD_CONNECTION_GATE=off` schaltet das ab. Deine eigene Sitzung ist nie betroffen.
 
 ## Nicht enthalten
 

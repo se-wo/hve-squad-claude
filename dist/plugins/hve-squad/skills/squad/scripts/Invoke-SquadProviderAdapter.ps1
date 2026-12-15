@@ -347,13 +347,30 @@ switch ($Action) {
             [Environment]::SetEnvironmentVariable('HVE_SQUAD_TARGET_FINGERPRINT', [string]$hostSnapshot.targetFingerprint, [EnvironmentVariableTarget]::Process)
             [Environment]::SetEnvironmentVariable('HVE_SQUAD_AUTH_REF_DIGEST', [string]$hostSnapshot.authRefDigest, [EnvironmentVariableTarget]::Process)
 
+            # hve-squad-claude: @azure-devops/mcp reads its credential from
+            # PERSONAL_ACCESS_TOKEN (--authentication pat) or ADO_MCP_AUTH_TOKEN
+            # (envvar), never from the binding's variable; without the flag it
+            # signs in interactively, that is as the user.
+            $launchArgs = @($launch.launchSpec.args)
+            if ($Provider -ceq 'azure-devops') {
+                $credential = [Environment]::GetEnvironmentVariable($selectedEnvironmentName)
+                foreach ($n in 'PERSONAL_ACCESS_TOKEN', 'ADO_MCP_AUTH_TOKEN') { [Environment]::SetEnvironmentVariable($n, $null) }
+                if ($env:HVE_SQUAD_ADO_AUTH -ceq 'bearer') {
+                    [Environment]::SetEnvironmentVariable('ADO_MCP_AUTH_TOKEN', $credential)
+                    $launchArgs += @('--authentication', 'envvar')
+                }
+                else {
+                    [Environment]::SetEnvironmentVariable('PERSONAL_ACCESS_TOKEN', [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(":$credential")))
+                    $launchArgs += @('--authentication', 'pat')
+                }
+            }
             Push-Location -LiteralPath $repoFull
             try {
                 $launchCommand = [string]$launch.launchSpec.command
                 if ($IsWindows -and $launchCommand -ceq 'npx' -and (Get-Command 'npx.cmd' -ErrorAction SilentlyContinue)) {
                     $launchCommand = 'npx.cmd'
                 }
-                & $launchCommand @($launch.launchSpec.args)
+                & $launchCommand @launchArgs
                 $hostExitCode = if ($LASTEXITCODE -is [int]) { $LASTEXITCODE } else { 0 }
             }
             finally {

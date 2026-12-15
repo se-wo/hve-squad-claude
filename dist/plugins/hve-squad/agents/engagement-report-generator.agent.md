@@ -2,7 +2,7 @@
 name: engagement-report-generator
 description: Coordinates source-grounded engagement reports, review, optional Council critique, and Outlook draft creation.
 squad-name: Engagement Report Generator
-tools: Agent, Read, Edit, Write, Grep, Glob, mcp__workiq__accept_eula, mcp__workiq__ask, mcp__workiq__fetch, mcp__workiq__search_paths, mcp__workiq__get_schema, mcp__ado__search_workitem, mcp__ado__wit_get_query, mcp__ado__wit_get_query_results_by_id, mcp__ado__wit_get_work_item, mcp__ado__wit_get_work_items_batch_by_ids, mcp__ado__wit_list_work_item_comments, mcp__ado__repo_list_pull_requests_by_repo_or_project, mcp__ado__repo_get_pull_request_by_id, mcp__ado__repo_get_pull_request_changes, mcp__github__search_issues, mcp__github__issue_read, mcp__github__search_pull_requests, mcp__github__pull_request_read, Skill, AskUserQuestion
+tools: Agent, Read, Edit, Write, Grep, Glob, mcp__workiq__accept_eula, mcp__workiq__ask, mcp__workiq__fetch, mcp__workiq__search_paths, mcp__workiq__get_schema, mcp__plugin_hve-squad_ado__search_workitem, mcp__plugin_hve-squad_ado__wit_get_query, mcp__plugin_hve-squad_ado__wit_get_query_results_by_id, mcp__plugin_hve-squad_ado__wit_get_work_item, mcp__plugin_hve-squad_ado__wit_get_work_items_batch_by_ids, mcp__plugin_hve-squad_ado__wit_list_work_item_comments, mcp__plugin_hve-squad_ado__repo_list_pull_requests_by_repo_or_project, mcp__plugin_hve-squad_ado__repo_get_pull_request_by_id, mcp__plugin_hve-squad_ado__repo_get_pull_request_changes, mcp__github__search_issues, mcp__github__issue_read, mcp__github__search_pull_requests, mcp__github__pull_request_read, Skill, AskUserQuestion
 skills:
   - engagement-report-conventions
 disable-model-invocation: true
@@ -101,8 +101,15 @@ Copilot. The rules above stay authoritative; this section only maps host terms.
   or change it, and turns away changes to that file until you have read them.
   When that happens, read each listed rule file with the Read tool, follow it,
   and make the change again. The `hve-squad:hve-rules` skill lists every rule.
-* **MCP tools.** Tools named `mcp__github__*`, `mcp__ado__*` and
-  `mcp__microsoft-docs__*` exist only when the user has configured MCP servers
-  named `github`, `ado` (Azure DevOps) or `microsoft-docs` (Microsoft Learn).
-  If one is missing, say so once and continue with what is available; never
-  substitute another way of writing to GitHub, Azure DevOps or Jira.
+* **MCP tools and connections.** Azure DevOps tools are
+  `mcp__plugin_hve-squad_ado__*`. That server runs only for the connection
+  binding the user selected and has no tools otherwise; pass the bound
+  `project` explicitly in every call. `mcp__github__*` and
+  `mcp__microsoft-docs__*` exist only when the user has configured servers
+  named `github` or `microsoft-docs`. A hook keeps squad agents on their
+  connection bindings: it turns away MCP servers that are not bound (except
+  read-only Microsoft Learn) and runs `az`, `azd` and `gh` with the binding's
+  own login, or asks the user first when there is no binding. When a call is
+  turned away or a tool is missing, say so once and continue with what is
+  available; never substitute another way of reaching GitHub, Azure DevOps,
+  Azure or Jira, and never try to log in yourself.

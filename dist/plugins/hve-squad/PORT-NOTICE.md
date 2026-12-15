@@ -61,6 +61,11 @@ third-party/:
 * SquadCoordinator.psm1, Write-SquadHandoff.ps1 and Resolve-SquadModelRoute.ps1
   read squad-name/squad-model; three hook scripts wrapped by
   hooks/claude-adapter.sh; bin/squad-ps added.
+* Connections: .mcp.json starts the Azure DevOps server through the upstream
+  isolated host (bin/hve-mcp-host), pinned to @azure-devops/mcp 2.8.1 and given
+  the binding's own credential (Invoke-SquadProviderAdapter.ps1 patched);
+  agents use it as mcp__plugin_hve-squad_ado__*. The hooks/hve-connection-gate.sh
+  hook keeps squad agents on their bindings for MCP calls and az/azd/gh.
 * Packs: install commands in the roster catalogs target Claude Code
   (apm install ... --target claude); external agents are fetched, pinned by
   commit, from their source repository and converted for Claude Code by

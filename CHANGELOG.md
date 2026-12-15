@@ -2,6 +2,36 @@
 
 Versions follow `<upstream version>-claude.<port revision>`.
 
+## [0.23.1-claude.5] - 2026-12-15
+
+### Added
+
+- Connection-bound Azure DevOps MCP server in the plugin (`.mcp.json`, server
+  `ado`). `bin/hve-mcp-host` starts it through the upstream isolated host when
+  `HVE_SQUAD_ADO_BINDING` names a binding; without one it is a server with no
+  tools. Agents call it as `mcp__plugin_hve-squad_ado__*`.
+- `hve-connection-gate` hook for subagents of the plugin and installed
+  external agents (the main session is not affected):
+  - calls to the bound ADO server are checked against the binding (role,
+    operation, explicit project) with the upstream invocation validator;
+  - other MCP servers, including claude.ai connectors, are turned away except
+    Microsoft Learn and servers listed in `HVE_SQUAD_MCP_ALLOW`;
+  - Bash commands running `az`, `azd` or `gh` run with the binding's own CLI
+    folder (and, for `gh`, its token); without a binding the user is asked
+    (`HVE_SQUAD_CLI_GATE=ask|deny|off`).
+- `Test-SquadClaudeConnection.ps1 -CliLogin <bindingId>` shows the binding's
+  CLI folder and how to sign in there.
+- Smoke test covers the ADO server stub, the gate and the login helper.
+
+### Fixed
+
+- The upstream isolated host left the binding's credential in place but did
+  not hand it to `@azure-devops/mcp`, which then signs in interactively as the
+  user. The port passes it as `PERSONAL_ACCESS_TOKEN` (`--authentication pat`,
+  or `envvar` with `HVE_SQUAD_ADO_AUTH=bearer`).
+- Upstream starts the newest `@azure-devops/mcp`, whose tool names (2.10 and
+  later) no longer match the agents' tools. The port pins 2.8.1.
+
 ## [0.23.1-claude.4] - 2026-12-15
 
 ### Added

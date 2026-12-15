@@ -2,7 +2,8 @@
 
 > **English summary:** Unofficial conversion of the GitHub Copilot plugin
 > [microsoft/hve-squad](https://github.com/microsoft/hve-squad) into a Claude Code plugin
-> (all eleven profiles and all thirteen packs; pack skills install with APM). Install with `/plugin marketplace add se-wo/hve-squad-claude` and
+> (all eleven profiles and all thirteen packs; pack skills install with APM). Squad agents
+> work through connection bindings, not your own logins (Azure DevOps MCP server, az, azd, gh). Install with `/plugin marketplace add se-wo/hve-squad-claude` and
 > `/plugin install hve-squad@hve-squad-claude`; needs PowerShell 7.4+. Not affiliated with
 > Microsoft or Anthropic. Documentation below is in German.
 
@@ -38,6 +39,9 @@ mitkopiert; siehe `NOTICE.md`.
 | `port.json` | Herausgeber, Repo-URL und Port-Revision (landen in `plugin.json` und `marketplace.json`) |
 | `adapter/host-notes/` | Abschnitt, der an jeden Agenten angehängt wird: übersetzt Copilot-Begriffe (task/runSubagent, Modelle, Memory, Pfade, Rules, MCP) nach Claude Code |
 | `adapter/make-icon.py`, `adapter/icon.png` | Plugin-Icon und das Skript, das es zeichnet |
+| `adapter/hooks/hve-connection-gate.sh` | eigener Hook, der Squad-Agenten bei MCP-Aufrufen und bei `az`, `azd` und `gh` an ihre Verbindungsbindung hält |
+| `adapter/bin/hve-mcp-host` | startet den Azure-DevOps-MCP-Server des Plugins über den abgeschirmten Upstream-Starter; ohne Bindung ein Server ohne Werkzeuge |
+| `adapter/scripts/Test-SquadClaudeConnection.ps1` | Prüflogik des Verbindungs-Hooks; mit `-CliLogin <bindingId>` zeigt es, wo und wie man sich für eine Bindung anmeldet |
 | `adapter/hooks/hve-rules-gate.sh` | eigener Hook, der vor dem Ändern einer Datei die passenden Rules lesen lässt |
 | `adapter/hooks/claude-adapter.sh` | übersetzt Ein- und Ausgabe der Upstream-Hooks; verwirft „allow“, damit normale Rückfragen erhalten bleiben |
 | `adapter/scripts/Install-SquadClaudeAgent.ps1` | installiert einen extern gepflegten Agenten (AWS, QA, GitHub Actions Expert usw.) und baut ihn für Claude Code um |
@@ -75,9 +79,11 @@ Je nach Rolle zusätzlich:
 - **Azure CLI** (`az`), Bicep oder Terraform für die Azure-Rollen in `azure`, `operations`
   und `full`. Deployer, As-Built Author und Azure Diagnose arbeiten erst, wenn ein
   Azure-Ziel verbunden ist (Agent `hve-squad:squad-connection-setup`).
-- Optional **MCP-Server** mit den Namen `github`, `ado` (Azure DevOps) und
-  `microsoft-docs` (Microsoft Learn). Ohne sie arbeiten Functional Planner, Backlog
-  Manager und einige andere nur eingeschränkt.
+- Optional eine **Azure-DevOps-Bindung** für den mitgelieferten Server `ado` und eigene
+  MCP-Server namens `github` und `microsoft-docs` (Microsoft Learn). Ohne sie arbeiten
+  Functional Planner, Backlog Manager und einige andere nur eingeschränkt. Squad-Agenten
+  dürfen `github` erst nach Freigabe nutzen (`HVE_SQUAD_MCP_ALLOW=github`), siehe
+  [Verbindungen und Rechte](#verbindungen-und-rechte).
 
 Lokal ohne Installation:
 
@@ -140,6 +146,11 @@ schlägt fehl, wenn `dist/` nicht zum Build passt. Nutzer holen das Update mit
    `--target claude`; externe Agenten werden über `Install-SquadClaudeAgent.ps1` installiert.
    `Install-SquadPackResources.ps1` ruft APM mit `--target claude` auf, und die Skill-Suche
    (`SquadAgentDiscovery.ps1`) kennt zusätzlich `.claude/skills` und `~/.claude/skills`.
+10. **Verbindungen:** Das Plugin bringt den Azure-DevOps-MCP-Server als `ado` mit (`.mcp.json`),
+    gestartet über den abgeschirmten Upstream-Starter. Agenten rufen ihn als
+    `mcp__plugin_hve-squad_ado__*` auf. Zwei Patches: `@azure-devops/mcp` ist auf 2.8.1
+    gepinnt, und der Starter übergibt dem Server das Token der Bindung. Dazu kommt der Hook
+    `hve-connection-gate` (siehe [Verbindungen und Rechte](#verbindungen-und-rechte)).
 
 ## Wie die Rules wirken
 
@@ -190,6 +201,69 @@ an APM selbst, weil er zusammen mit seinen Unterordner-Skills deklariert ist; da
 `--target copilot` genauso. Alle zehn externen Agenten installiert und umgebaut; die beiden
 AWS-Agenten mit Haiku live gestartet, beide antworten und nutzen Claude-Werkzeuge.
 
+## Verbindungen und Rechte
+
+Copilot schirmt im Squad nur den Azure-DevOps-MCP-Server ab; `az`, `gh` und alle anderen
+MCP-Server laufen dort mit deiner Anmeldung. Dieses Plugin geht weiter. Für Subagenten des
+Plugins (`hve-squad:*`) und für installierte externe Agenten gilt:
+
+| Was der Agent tut | Was passiert |
+| --- | --- |
+| Azure-DevOps-Werkzeug des Plugins (`mcp__plugin_hve-squad_ado__*`) | Der Server läuft nur für die gewählte Bindung und nur mit deren Token. Der Hook prüft jeden Aufruf gegen die Bindung: Rolle des Agenten, erlaubte Operation, ausdrücklich das gebundene Projekt |
+| ein anderer MCP-Server (eigene Server, claude.ai-Konnektoren) | abgewiesen; erlaubt sind nur Microsoft Learn (nur lesend) und, was in `HVE_SQUAD_MCP_ALLOW` steht |
+| Bash mit `az`, `azd` oder `gh`, Bindung vorhanden | der Befehl läuft mit dem eigenen Konfigurationsordner der Bindung, bei `gh` mit deren Token; deine Anmeldung bleibt außen vor |
+| Bash mit `az`, `azd` oder `gh`, keine Bindung | Rückfrage, weil der Befehl mit deiner Anmeldung liefe (`HVE_SQUAD_CLI_GATE=deny` weist ab, `off` lässt durch) |
+
+Die Hauptsitzung, also du selbst, ist nicht betroffen.
+
+### Einrichten
+
+1. **Bindung anlegen** mit dem Agenten `hve-squad:squad-connection-setup`. Er schreibt
+   `connections.json`; die Zugangsdaten stehen dort nur als Verweis `env:<VARIABLE>`.
+2. **Azure DevOps:** Claude Code aus einer Shell starten, in der `HVE_SQUAD_ADO_BINDING=<bindingId>`
+   und die Variable der Bindung gesetzt sind. Die Variable enthält einen PAT, der nur das eine
+   Projekt darf (mit `HVE_SQUAD_ADO_AUTH=bearer` stattdessen ein Entra-Token). Ohne Bindung hat
+   der Server keine Werkzeuge.
+3. **Azure:** `squad-ps Test-SquadClaudeConnection.ps1 -CliLogin <bindingId>` nennt den
+   Konfigurationsordner der Bindung. Dort meldest du dich einmal selbst an, am besten mit einem
+   Service Principal, der nur die Ressourcengruppe darf.
+4. **GitHub:** die Variable der Bindung mit einem Token setzen, das nur das eine Repo darf.
+5. **Empfehlung:** in Squad-Repos `"disableClaudeAiConnectors": true` in `.claude/settings.json`,
+   damit auch die Hauptsitzung keine claude.ai-Konnektoren nutzt.
+
+Weitere Schalter: `HVE_SQUAD_CONNECTION_GATE=off` schaltet den Hook ab, `HVE_SQUAD_ADO_ROLE`
+legt die Rolle fest, mit der der ADO-Server startet (Standard `backlog-executor`),
+`HVE_SQUAD_CLI_ROOT` den Ort der CLI-Ordner (Standard `~/.local/state/hve-squad/cli`).
+
+### Abweichungen von Upstream
+
+- **Werkzeugnamen:** Die Agenten nutzen die Namen von `@azure-devops/mcp` 2.8. Seit 2.10 sind
+  die Werkzeuge zusammengelegt, und Upstream startet die jeweils neueste Version. Der Port pinnt
+  2.8.1; dort gibt es alle 90 Werkzeuge, die die Agenten nennen.
+- **Token:** Der Upstream-Starter lässt nur die Variable der Bindung übrig, übergibt sie aber
+  nicht. Ohne `--authentication` meldet sich `@azure-devops/mcp` interaktiv an, also als du.
+  Der Port reicht das Token als `PERSONAL_ACCESS_TOKEN` weiter.
+- **CLI-Ordner:** pro Bindung statt pro Sitzung, damit eine Anmeldung erhalten bleibt.
+- **Schreibende ADO-Werkzeuge:** Upstream erkennt sie an den Namen ab 2.10. Der Port wertet
+  zusätzlich die 2.8-Namen aus: Was nicht mit `get`, `list`, `search` oder `query` beginnt, gilt
+  als schreibend.
+
+### Grenzen
+
+- `git push`, `terraform`, `kubectl` und Skripte, die `az` intern aufrufen, laufen weiter mit
+  deiner Anmeldung. Für Push und Deploy fragt der vorhandene Hook `impactful-action-gate` nach.
+- Für Azure und GitHub bringt das Plugin keinen abgeschirmten MCP-Server mit; Upstream hat dafür
+  keinen Starter. Diese Rollen arbeiten über `az` und `gh`.
+- Ob ein `az`- oder `gh`-Befehl schreibt, erkennt der Hook am Unterbefehl. Das ist eine
+  Heuristik; die eigentliche Grenze ist die Identität der Bindung.
+
+Geprüft: Der ADO-Server startet mit Testbindung (`@azure-devops/mcp` 2.8.1, 34 Werkzeuge der
+Domänen core, work und work-items). Im Serverprozess sind die Zugangsdaten der anderen Bindungen
+leer. Live mit Haiku (0,09 $): Ein Aufruf mit fremdem Projekt wird abgewiesen, ebenso ein Agent
+ohne passende Rolle; `az` ohne Bindung führt zur Rückfrage. Der Aufruf im richtigen Projekt
+erreicht Azure DevOps und scheitert dort mit `TF400813` an der Test-Identität. Gegen ein echtes
+Azure-DevOps-Projekt oder Azure-Abo ist es nicht getestet.
+
 ## Live-Läufe
 
 Mit `claude -p`, Sonnet und vorher angelegtem Squad, je in einem kleinen Testrepo:
@@ -206,6 +280,8 @@ Planner hat er deshalb nicht beauftragt, obwohl er im Team steht. Ein Assessment
 
 ## Grenzen dieser Version
 
+- Verbindungen: Squad-Agenten dürfen nur gebundene MCP-Server nutzen; `az`, `azd` und `gh`
+  ohne Bindung lösen eine Rückfrage aus. Siehe [Verbindungen und Rechte](#verbindungen-und-rechte).
 - Pack-Ressourcen brauchen die APM-CLI. Nach dem Installieren externer Agenten ist ein
   Neustart nötig (`claude --continue`). Ein Pack-Skill (`azure-kubernetes` im Pack `aks`)
   lässt sich wegen einer APM-Einschränkung nicht installieren.

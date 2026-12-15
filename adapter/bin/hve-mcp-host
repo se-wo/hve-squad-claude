@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Part of the unofficial Claude Code port of HVE Squad (hve-squad-claude), MIT licence.
+#
+# Starts a connection-bound MCP server for the plugin's .mcp.json.
+#
+#   hve-mcp-host ado
+#
+# With HVE_SQUAD_ADO_BINDING set, it runs the upstream isolated host
+# (Invoke-SquadProviderAdapter.ps1 -Action launch-isolated-host). That host
+# re-reads the binding from connections.json, keeps only the binding's own
+# credential variable, takes the namespace lease and starts
+# @azure-devops/mcp for exactly that organization.
+#
+# Without a binding it answers as an MCP server with no tools, so a session
+# without Azure DevOps shows no failed server and no extra tools.
+set -u
+
+stub() {
+  local line id method
+  while IFS= read -r line; do
+    method=$(printf '%s' "$line" | sed -n 's/.*"method"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+    id=$(printf '%s' "$line" | sed -n 's/.*"id"[[:space:]]*:[[:space:]]*\("[^"]*"\|-\{0,1\}[0-9][0-9]*\).*/\1/p')
+    [ -n "$id" ] || continue
+    case "$method" in
+      initialize)
+        ver=$(printf '%s' "$line" | sed -n 's/.*"protocolVersion"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+        printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":"%s","capabilities":{"tools":{}},"serverInfo":{"name":"hve-squad-%s (no binding)","version":"1"},"instructions":"No connection binding is selected. Set %s to a bindingId from connections.json and restart Claude Code."}}\n' \
+          "$id" "${ver:-2025-06-18}" "$1" "$2" ;;
+      tools/list) printf '{"jsonrpc":"2.0","id":%s,"result":{"tools":[]}}\n' "$id" ;;
+      ping)       printf '{"jsonrpc":"2.0","id":%s,"result":{}}\n' "$id" ;;
+      *)          printf '{"jsonrpc":"2.0","id":%s,"error":{"code":-32601,"message":"Method not found"}}\n' "$id" ;;
+    esac
+  done
+}
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+case "${1:-}" in
+  ado)
+    binding="${HVE_SQUAD_ADO_BINDING:-}"
+    if [ -z "$binding" ]; then stub ado HVE_SQUAD_ADO_BINDING; exit 0; fi
+    pwsh=$(command -v pwsh || command -v pwsh-preview || true)
+    if [ -z "$pwsh" ]; then echo "hve-mcp-host: PowerShell 7.4+ (pwsh) is required" >&2; exit 1; fi
+    # One session id per Claude Code process: stable across server restarts
+    # within the session, distinct for sessions running side by side.
+    exec "$pwsh" -NoProfile -NonInteractive -File "$root/skills/squad/scripts/Invoke-SquadProviderAdapter.ps1" \
+      -Action launch-isolated-host -Provider azure-devops -ServerAlias ado \
+      -RepoRoot "${CLAUDE_PROJECT_DIR:-$PWD}" -SquadRoot "${HVE_SQUAD_ROOT:-.copilot-tracking/squad}" \
+      -ConnectionBindingId "$binding" -SessionId "${HVE_SQUAD_SESSION_ID:-claude-$PPID}" \
+      -Role "${HVE_SQUAD_ADO_ROLE:-backlog-executor}" -Operation read
+    ;;
+  *) echo "usage: hve-mcp-host ado" >&2; exit 2 ;;
+esac

@@ -154,6 +154,11 @@ mechanics and the rules above for everything else.
   skills appear at once only if `.claude/skills/` existed when the session
   started. When the receipt says `restartRequired`, tell the user to restart
   before you dispatch the new agent or skill.
+* **Connections.** After `hve-squad:squad-connection-setup` writes a binding,
+  tell the user what activates it: for Azure DevOps, starting Claude Code with
+  `HVE_SQUAD_ADO_BINDING=<bindingId>` and the binding's token variable set;
+  for Azure and GitHub, `squad-ps Test-SquadClaudeConnection.ps1 -CliLogin
+  <bindingId>`, which shows where to sign in or which variable to set.
 * **Plugin paths.** Paths such as `skills/...` or `agents/...` in squad and
   HVE Core documents are relative to this plugin's root,
   `${CLAUDE_PLUGIN_ROOT}`. A path that still starts with `.github/` refers to
@@ -163,8 +168,15 @@ mechanics and the rules above for everything else.
   or change it, and turns away changes to that file until you have read them.
   When that happens, read each listed rule file with the Read tool, follow it,
   and make the change again. The `hve-squad:hve-rules` skill lists every rule.
-* **MCP tools.** Tools named `mcp__github__*`, `mcp__ado__*` and
-  `mcp__microsoft-docs__*` exist only when the user has configured MCP servers
-  named `github`, `ado` (Azure DevOps) or `microsoft-docs` (Microsoft Learn).
-  If one is missing, say so once and continue with what is available; never
-  substitute another way of writing to GitHub, Azure DevOps or Jira.
+* **MCP tools and connections.** Azure DevOps tools are
+  `mcp__plugin_hve-squad_ado__*`. That server runs only for the connection
+  binding the user selected and has no tools otherwise; pass the bound
+  `project` explicitly in every call. `mcp__github__*` and
+  `mcp__microsoft-docs__*` exist only when the user has configured servers
+  named `github` or `microsoft-docs`. A hook keeps squad agents on their
+  connection bindings: it turns away MCP servers that are not bound (except
+  read-only Microsoft Learn) and runs `az`, `azd` and `gh` with the binding's
+  own login, or asks the user first when there is no binding. When a call is
+  turned away or a tool is missing, say so once and continue with what is
+  available; never substitute another way of reaching GitHub, Azure DevOps,
+  Azure or Jira, and never try to log in yourself.

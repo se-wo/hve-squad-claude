@@ -201,5 +201,56 @@ c="$(squad-ps Get-SquadInitContext.ps1 -RepoRoot "$pk" -Profile default -Pack aw
 check "agent installer: aws-diagnose available after install" \
   "printf '%s' \"\$c\" | jq -e '[.members[] | select(.role[0] == \"aws-diagnose\")][0].available' >/dev/null"
 
+# 8. Connections: the bound Azure DevOps server, the connection gate for MCP
+# calls and az/azd/gh, and the CLI login helper
+check "connections: .mcp.json starts ado through hve-mcp-host" \
+  "jq -e '.mcpServers.ado.args[0] | endswith(\"/bin/hve-mcp-host\")' \"$plugin/.mcp.json\" >/dev/null"
+check "connections: agents use the plugin ado server only" \
+  "! grep -l '^tools:.*mcp__ado__' \"$plugin\"/agents/*.md >/dev/null && grep -q '^tools:.*mcp__plugin_hve-squad_ado__wit_get_work_item' \"$plugin/agents/ado-backlog-executor.agent.md\""
+check "connections: @azure-devops/mcp pinned, binding credential handed over" \
+  "grep -q \"@azure-devops/mcp@2.8.1\" \"$plugin/skills/squad/scripts/SquadProviderAdapter.psm1\" && grep -q \"'--authentication', 'pat'\" \"$plugin/skills/squad/scripts/Invoke-SquadProviderAdapter.ps1\""
+out="$(printf '%s\n' '{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | env -u HVE_SQUAD_ADO_BINDING bash "$plugin/bin/hve-mcp-host" ado)"
+check "connections: without a binding the ado server has no tools" \
+  "printf '%s\n' \"\$out\" | jq -se '.[0].result.serverInfo.name == \"hve-squad-ado (no binding)\" and .[1].result.tools == []' >/dev/null"
+
+cat > "$full/.copilot-tracking/squad/connections.json" <<'EOF'
+{"schemaVersion":"1.0","scope":"squad","bindings":[
+ {"bindingId":"ado-alpha","provider":"azure-devops","serverId":"ado","target":{"organization":"contoso","project":"Platform"},"authRef":"env:ADO_TOKEN_ALPHA","allowedRoles":["backlog-executor","product-owner"],"allowedOperations":["read","write"]},
+ {"bindingId":"azure-dev","provider":"azure","serverId":"azure","target":{"tenantId":"00000000-0000-0000-0000-000000000001","subscriptionId":"00000000-0000-0000-0000-000000000002"},"authRef":"env:AZURE_DEV_SP","allowedRoles":["deployer"],"allowedOperations":["read","write"]},
+ {"bindingId":"gh-work","provider":"github","serverId":"github","target":{"host":"github.com","account":"contoso","repository":"app","purpose":"work"},"authRef":"env:GH_TOKEN_WORK","allowedRoles":["*"],"allowedOperations":["read"]}
+]}
+EOF
+cg="$plugin/hooks/hve-connection-gate.sh"
+export HVE_SQUAD_CLI_ROOT="$work/cli" HVE_SQUAD_ADO_BINDING=ado-alpha
+gate(){ # agent tool input-json
+  printf '{"session_id":"smoke","hook_event_name":"PreToolUse","cwd":"%s","agent_type":"%s","tool_name":"%s","tool_input":%s}' "$full" "$1" "$2" "$3" |
+    CLAUDE_PROJECT_DIR="$full" bash "$cg"; }
+decision(){ printf '%s' "$1" | jq -r '.hookSpecificOutput.permissionDecision // "none"' 2>/dev/null || echo none; }
+check "connection gate: main session untouched" "[ -z \"\$(gate '' mcp__github__issue_read '{}')\" ]"
+check "connection gate: unbound MCP server denied for a squad agent" "[ \"\$(decision \"\$(gate hve-squad:functional-planner mcp__github__issue_read '{}')\")\" = deny ]"
+check "connection gate: Microsoft Learn allowed" "[ -z \"\$(gate hve-squad:functional-planner mcp__claude_ai_Microsoft_Learn__microsoft_docs_search '{}')\" ]"
+check "connection gate: HVE_SQUAD_MCP_ALLOW opens a server" "[ -z \"\$(HVE_SQUAD_MCP_ALLOW=github gate hve-squad:functional-planner mcp__github__issue_read '{}')\" ]"
+check "connection gate: bound ADO read in the bound project allowed" \
+  "[ -z \"\$(gate hve-squad:functional-planner mcp__plugin_hve-squad_ado__wit_get_work_item '{\"project\":\"Platform\",\"id\":1}')\" ]"
+check "connection gate: other ADO project denied" \
+  "[ \"\$(decision \"\$(gate hve-squad:functional-planner mcp__plugin_hve-squad_ado__wit_get_work_item '{\"project\":\"Other\",\"id\":1}')\")\" = deny ]"
+check "connection gate: role outside the binding denied" \
+  "[ \"\$(decision \"\$(gate hve-squad:squad-implementor mcp__plugin_hve-squad_ado__wit_create_work_item '{\"project\":\"Platform\"}')\")\" = deny ]"
+check "connection gate: agent without a squad role denied" \
+  "[ \"\$(decision \"\$(gate hve-squad:ado-backlog-executor mcp__plugin_hve-squad_ado__wit_get_work_item '{\"project\":\"Platform\",\"id\":1}')\")\" = deny ]"
+out="$(gate hve-squad:squad-deployer Bash '{"command":"az deployment group create -g rg -f main.bicep"}')"
+check "connection gate: deployer's az runs in the binding's own config" \
+  "printf '%s' \"\$out\" | jq -e '.hookSpecificOutput.updatedInput.command | startswith(\"export AZURE_CONFIG_DIR=\") and endswith(\"; az deployment group create -g rg -f main.bicep\")' >/dev/null"
+check "connection gate: az without a binding asks" "[ \"\$(decision \"\$(gate hve-squad:squad-implementor Bash '{\"command\":\"az group list\"}')\")\" = ask ]"
+check "connection gate: HVE_SQUAD_CLI_GATE=deny turns it away" "[ \"\$(decision \"\$(HVE_SQUAD_CLI_GATE=deny gate hve-squad:squad-implementor Bash '{\"command\":\"az group list\"}')\")\" = deny ]"
+check "connection gate: gh write beyond a read-only binding asks" "[ \"\$(decision \"\$(gate hve-squad:squad-reviewer Bash '{\"command\":\"gh pr merge 4\"}')\")\" = ask ]"
+check "connection gate: gh read uses the binding's token variable" \
+  "gate hve-squad:squad-reviewer Bash '{\"command\":\"gh pr view 4\"}' | jq -e '.hookSpecificOutput.updatedInput.command | contains(\"GH_TOKEN=\\\"\$GH_TOKEN_WORK\\\"\")' >/dev/null"
+check "connection gate: commands without az/gh untouched" "[ -z \"\$(gate hve-squad:squad-implementor Bash '{\"command\":\"pytest -q --maxfail=1\"}')\" ]"
+check "connection gate: HVE_SQUAD_CONNECTION_GATE=off" "[ -z \"\$(HVE_SQUAD_CONNECTION_GATE=off gate hve-squad:functional-planner mcp__github__issue_read '{}')\" ]"
+check "connection gate: CLI login help names the binding's folder" \
+  "squad-ps Test-SquadClaudeConnection.ps1 -CliLogin azure-dev -RepoRoot \"$full\" | grep -q \"AZURE_CONFIG_DIR='$work/cli/azure-dev-\""
+unset HVE_SQUAD_ADO_BINDING
+
 echo "----"; echo "passed $pass, failed $fail"
 [ "$fail" -eq 0 ]

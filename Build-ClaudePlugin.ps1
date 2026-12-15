@@ -295,7 +295,11 @@ foreach ($stem in $agentFiles.Keys) {
         $tools = [Collections.Generic.List[string]]::new()
         foreach ($t in (Get-ListValue $f['tools'])) {
             $mapped = if ($toolMap.ContainsKey($t)) { $toolMap[$t] }
-            elseif ($t -match '^(?<srv>[A-Za-z0-9-]+)/(?<tool>[A-Za-z0-9_-]+)$' -and $t -notin $dropTools) { , "mcp__$($Matches['srv'])__$($Matches['tool'])" }
+            elseif ($t -match '^(?<srv>[A-Za-z0-9-]+)/(?<tool>[A-Za-z0-9_-]+)$' -and $t -notin $dropTools) {
+                # Azure DevOps goes through the plugin's connection-bound server.
+                $srv = if ($Matches['srv'] -ceq 'ado') { 'plugin_hve-squad_ado' } else { $Matches['srv'] }
+                , "mcp__$($srv)__$($Matches['tool'])"
+            }
             else { if ($t -notin $dropTools) { [void]$script:unmappedTools.Add($t) }; @() }
             foreach ($c in $mapped) { if (-not $tools.Contains($c)) { $tools.Add($c) } }
         }
@@ -447,6 +451,40 @@ Edit-Exact 'Resolve-SquadModelRoute.ps1' `
 Edit-Exact 'Resolve-SquadModelRoute.ps1' `
     "-replace '\s*\((?:copilot|github|anthropic|openai)\)\s*$', '').Trim() }`n        }`n        if (`$name -ceq `$AgentName) { return `$model }" `
     "-replace '\s*\((?:copilot|github|anthropic|openai)\)\s*$', '').Trim() } }`n        }`n        if (`$name -ceq `$AgentName) { return `$model }"
+# Connection-bound Azure DevOps server. The agents use the tool names of
+# @azure-devops/mcp 2.8 (2.10 merged them), so pin that line; and hand the
+# binding's credential to the server, which otherwise signs in as the user.
+$adoPin = '2.8.1'
+$adoFile = Join-Path $plugin 'skills/squad/scripts/SquadProviderAdapter.psm1'
+$adoText = [IO.File]::ReadAllText($adoFile)
+if (([regex]::Matches($adoText, [regex]::Escape("`$argsList.Add('@azure-devops/mcp')"))).Count -ne 1) { throw 'Patch for SquadProviderAdapter.psm1 expected 1 match; upstream changed.' }
+Write-Utf8 $adoFile $adoText.Replace("`$argsList.Add('@azure-devops/mcp')", "`$argsList.Add('@azure-devops/mcp@$adoPin')")
+Edit-Exact 'Invoke-SquadProviderAdapter.ps1' `
+    "            Push-Location -LiteralPath `$repoFull`n            try {`n                `$launchCommand = [string]`$launch.launchSpec.command" `
+    @'
+            # hve-squad-claude: @azure-devops/mcp reads its credential from
+            # PERSONAL_ACCESS_TOKEN (--authentication pat) or ADO_MCP_AUTH_TOKEN
+            # (envvar), never from the binding's variable; without the flag it
+            # signs in interactively, that is as the user.
+            $launchArgs = @($launch.launchSpec.args)
+            if ($Provider -ceq 'azure-devops') {
+                $credential = [Environment]::GetEnvironmentVariable($selectedEnvironmentName)
+                foreach ($n in 'PERSONAL_ACCESS_TOKEN', 'ADO_MCP_AUTH_TOKEN') { [Environment]::SetEnvironmentVariable($n, $null) }
+                if ($env:HVE_SQUAD_ADO_AUTH -ceq 'bearer') {
+                    [Environment]::SetEnvironmentVariable('ADO_MCP_AUTH_TOKEN', $credential)
+                    $launchArgs += @('--authentication', 'envvar')
+                }
+                else {
+                    [Environment]::SetEnvironmentVariable('PERSONAL_ACCESS_TOKEN', [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(":$credential")))
+                    $launchArgs += @('--authentication', 'pat')
+                }
+            }
+            Push-Location -LiteralPath $repoFull
+            try {
+                $launchCommand = [string]$launch.launchSpec.command
+'@.TrimEnd()
+Edit-Exact 'Invoke-SquadProviderAdapter.ps1' '& $launchCommand @($launch.launchSpec.args)' '& $launchCommand @launchArgs'
+Copy-Item (Join-Path $adapter 'scripts/Test-SquadClaudeConnection.ps1') (Join-Path $plugin 'skills/squad/scripts')
 
 # ---- 7. Hooks and helper --------------------------------------------------------
 foreach ($s in 'session-start-check', 'impactful-action-gate', 'state-write-guard') {
@@ -456,10 +494,16 @@ Copy-Item (Join-Path $adapter 'hooks/claude-adapter.sh') (Join-Path $plugin 'hoo
 Copy-Item (Join-Path $adapter 'hooks/hve-rules-gate.sh') (Join-Path $plugin 'hooks')
 Write-Utf8 (Join-Path $plugin 'hooks/hve-rules.tsv') (($ruleIndex -join "`n") + "`n")
 Copy-Item (Join-Path $adapter 'bin/squad-ps') (Join-Path $plugin 'bin')
+Copy-Item (Join-Path $adapter 'bin/hve-mcp-host') (Join-Path $plugin 'bin')
+Copy-Item (Join-Path $adapter 'hooks/hve-connection-gate.sh') (Join-Path $plugin 'hooks')
+# Connection-bound MCP server; without HVE_SQUAD_ADO_BINDING it has no tools.
+$mcp = [ordered]@{ mcpServers = [ordered]@{ ado = [ordered]@{ command = 'bash'; args = @('${CLAUDE_PLUGIN_ROOT}/bin/hve-mcp-host', 'ado') } } }
+Write-Utf8 (Join-Path $plugin '.mcp.json') (($mcp | ConvertTo-Json -Depth 5) + "`n")
 # Plugin icon (adapter/make-icon.py draws it); the validator finds it at this path.
 Copy-Item (Join-Path $adapter 'icon.png') (Join-Path $plugin '.claude-plugin/icon.png')
 $hook = { param($ev, $stem) [ordered]@{ type = 'command'; command = "bash `"`${CLAUDE_PLUGIN_ROOT}/hooks/claude-adapter.sh`" $ev $stem"; timeout = 10 } }
 $gate = [ordered]@{ type = 'command'; command = "bash `"`${CLAUDE_PLUGIN_ROOT}/hooks/hve-rules-gate.sh`""; timeout = 10 }
+$connGate = [ordered]@{ type = 'command'; command = "bash `"`${CLAUDE_PLUGIN_ROOT}/hooks/hve-connection-gate.sh`""; timeout = 30 }
 $hooks = [ordered]@{
     hooks = [ordered]@{
         SessionStart = @(
@@ -470,6 +514,7 @@ $hooks = [ordered]@{
             [ordered]@{ matcher = 'Bash|PowerShell'; hooks = @(& $hook 'PreToolUse' 'impactful-action-gate') }
             [ordered]@{ matcher = 'Write|Edit'; hooks = @(& $hook 'PreToolUse' 'state-write-guard') }
             [ordered]@{ matcher = 'Write|Edit|MultiEdit|NotebookEdit'; hooks = @($gate) }
+            [ordered]@{ matcher = 'Bash|mcp__.*'; hooks = @($connGate) }
         )
         PostToolUse  = @(
             [ordered]@{ matcher = 'Read'; hooks = @($gate) }
@@ -557,6 +602,11 @@ $($licenseRows -join "`n")
 * SquadCoordinator.psm1, Write-SquadHandoff.ps1 and Resolve-SquadModelRoute.ps1
   read squad-name/squad-model; three hook scripts wrapped by
   hooks/claude-adapter.sh; bin/squad-ps added.
+* Connections: .mcp.json starts the Azure DevOps server through the upstream
+  isolated host (bin/hve-mcp-host), pinned to @azure-devops/mcp 2.8.1 and given
+  the binding's own credential (Invoke-SquadProviderAdapter.ps1 patched);
+  agents use it as mcp__plugin_hve-squad_ado__*. The hooks/hve-connection-gate.sh
+  hook keeps squad agents on their bindings for MCP calls and az/azd/gh.
 * Packs: install commands in the roster catalogs target Claude Code
   (apm install ... --target claude); external agents are fetched, pinned by
   commit, from their source repository and converted for Claude Code by
