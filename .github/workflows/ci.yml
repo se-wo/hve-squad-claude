@@ -1,0 +1,49 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  POWERSHELL_TELEMETRY_OPTOUT: "1"
+  # Raise deliberately; a new validator can add checks.
+  CLAUDE_CODE_NPM_VERSION: "2.1.347"
+
+jobs:
+  build-and-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Rebuild from the pinned upstream (upstream.json)
+        shell: pwsh
+        run: ./Build-ClaudePlugin.ps1
+
+      - name: Committed dist/ must match the build
+        run: |
+          git add --intent-to-add --all dist .claude-plugin
+          if ! git diff --exit-code --stat -- dist .claude-plugin; then
+            echo "::error::dist/ or .claude-plugin/ is out of date. Run ./Build-ClaudePlugin.ps1 and commit the result."
+            exit 1
+          fi
+
+      - name: Install Claude Code (validator only, no credentials needed)
+        run: npm install --global "@anthropic-ai/claude-code@${CLAUDE_CODE_NPM_VERSION}"
+
+      - name: Validate marketplace and plugin
+        run: |
+          claude plugin validate --strict .
+          claude plugin validate --strict dist/plugins/hve-squad
+
+      - name: Smoke test (scripts and hooks, no model calls)
+        run: bash tests/smoke.sh

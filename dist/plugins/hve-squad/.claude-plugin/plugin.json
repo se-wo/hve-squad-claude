@@ -1,0 +1,17 @@
+{
+  "name": "hve-squad",
+  "version": "0.23.1-claude.1",
+  "description": "Unofficial Claude Code port of HVE Squad (microsoft/hve-squad), default profile only: a coordinator with researcher, lead, implementor, reviewer and scribe, gated Research-Plan-Implement-Review, and squad state under .copilot-tracking/squad/.",
+  "author": {
+    "name": "se-wo"
+  },
+  "homepage": "https://github.com/se-wo/hve-squad-claude",
+  "license": "MIT",
+  "keywords": [
+    "hve",
+    "hve-squad",
+    "multi-agent",
+    "rpi"
+  ],
+  "repository": "https://github.com/se-wo/hve-squad-claude"
+}

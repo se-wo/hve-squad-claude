@@ -1,0 +1,11 @@
+{
+  "hveSquad": {
+    "repository": "https://github.com/microsoft/hve-squad",
+    "tag": "v0.23.1",
+    "commit": "e42d4800cffea68d8c8dde365dbe8557fbc15b97"
+  },
+  "hveCore": {
+    "repository": "https://github.com/microsoft/hve-core",
+    "commit": "35cda9b22393efe80333de26155ae32bba919536"
+  }
+}

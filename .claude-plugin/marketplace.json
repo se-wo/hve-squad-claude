@@ -1,0 +1,15 @@
+{
+  "name": "hve-squad-claude",
+  "owner": {
+    "name": "se-wo"
+  },
+  "description": "Unofficial Claude Code conversion of HVE Squad (microsoft/hve-squad), default profile.",
+  "plugins": [
+    {
+      "name": "hve-squad",
+      "source": "./dist/plugins/hve-squad",
+      "description": "Unofficial Claude Code port of HVE Squad (microsoft/hve-squad), default profile only: a coordinator with researcher, lead, implementor, reviewer and scribe, gated Research-Plan-Implement-Review, and squad state under .copilot-tracking/squad/.",
+      "version": "0.23.1-claude.1"
+    }
+  ]
+}
