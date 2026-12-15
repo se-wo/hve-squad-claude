@@ -14,7 +14,7 @@ Licensed under the MIT license.
 
 # Squad Connector Contract
 
-A consumer who wants to keep their own coordinator, agents, skills, and execution boundaries — and still run HVE Squad's methodology — registers a capability manifest and lets a dispatched role delegate one bounded task to that external coordinator through the **Squad Connector** shim (`squad-src/.github/agents/squad/squad-connector.agent.md`). This file is the transport and envelope contract both sides read: the manifest the consumer authors, the request/result shapes that cross the boundary, the four statuses that can come back, the validation rules that gate trusting any of it, and the accounting convention that keeps externally run work honest in the ledger.
+A consumer who wants to keep their own coordinator, agents, skills, and execution boundaries — and still run HVE Squad's methodology — registers a capability manifest and lets a dispatched role delegate one bounded task to that external coordinator through the **Squad Connector** shim (`squad-src/agents/squad-connector.agent.md`). This file is the transport and envelope contract both sides read: the manifest the consumer authors, the request/result shapes that cross the boundary, the four statuses that can come back, the validation rules that gate trusting any of it, and the accounting convention that keeps externally run work honest in the ledger.
 
 Role-mode authority (binding table schema, replace/add semantics, execution precedence, `both` constraints, council exclusion, coordinator shell, trusted provenance, and 1.0↔1.1 boundaries) is normative in `connector-role-modes.md`.
 

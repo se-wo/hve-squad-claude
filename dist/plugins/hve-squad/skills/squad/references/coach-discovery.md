@@ -24,7 +24,7 @@ The Coach's portable read/search-only configuration does not require shell acces
 
 | Source | Discover rather than assume |
 |---|---|
-| Skill | Host-exposed `squad` skill: `.agents/skills/squad`, `.github/skills/squad`, plugin `skills/squad`, or repository `squad-src/.github/skills/squad`. Read `references/00-index.md` first. |
+| Skill | Host-exposed `squad` skill: `.agents/skills/squad`, `skills/squad`, plugin `skills/squad`, or repository `squad-src/skills/squad`. Read `references/00-index.md` first. |
 | Agents | Installed `*.agent.md` files under `.github/agents/`, including flattened APM files, or the selected plugin's `agents/`. Read names, descriptions, input contracts, and the relevant procedure. |
 | Prompts | Enumerate deployed `.github/prompts/*.prompt.md` files recursively. APM flattens them: do not require a `.github/prompts/squad/` directory. The repository source keeps them under `squad-src/.github/prompts/`. |
 | Plugin entrypoints | Enumerate `invocations/*/SKILL.md` under the selected skill. Read the target agent as well: wrappers may lag its supported inputs, or may require a manual agent selection rather than dispatch. |

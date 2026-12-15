@@ -1,4 +1,4 @@
-<!-- Ported from squad-src/.github/instructions/squad/squad-state.instructions.md by scripts/Build-SquadPlugin.ps1. Source of truth lives in hve-squad; do not hand-edit here. -->
+<!-- Ported from squad-src/skills/squad/references/rules/squad-state.md by scripts/Build-SquadPlugin.ps1. Source of truth lives in hve-squad; do not hand-edit here. -->
 
 <!--
 Copyright (c) Microsoft Corporation.
@@ -248,4 +248,4 @@ Squad learnings live on up to three distinct surfaces: a consumer-local writable
 
 Watch Mode — triggering the squad automatically on repository events (a new issue, a PR, a `/squad` comment, a schedule) so a run produces a pull request — is specified in `skills/squad/references/rules/squad-watch-mode.md`. A Watch Mode run reads `routing.md` and appends to `decisions.md` and `history/<agent>.md` through the same single-writer Scribe path an interactive run uses, rooted at the **event-scoped sub-squad** the run executes in (`.copilot-tracking/squad/members/<name>/`) rather than the top-level squad root.
 
-Watch Mode carries an optional `trigger` object in current schema `1.4` (see [state.json Shape](#statejson-shape)); historical schema `1.2` migrates without losing provenance, and non-Watch squads omit `trigger`. Reference workflows ship at `.github/skills/squad/github-approval-watcher.workflow.yml` and `.github/skills/squad/squad-watch.workflow.yml`. External connection bindings live in optional sibling `connections.json` (`references/connection-binding-contract.md`); never store secrets there.
+Watch Mode carries an optional `trigger` object in current schema `1.4` (see [state.json Shape](#statejson-shape)); historical schema `1.2` migrates without losing provenance, and non-Watch squads omit `trigger`. Reference workflows ship at `skills/squad/github-approval-watcher.workflow.yml` and `skills/squad/squad-watch.workflow.yml`. External connection bindings live in optional sibling `connections.json` (`references/connection-binding-contract.md`); never store secrets there.

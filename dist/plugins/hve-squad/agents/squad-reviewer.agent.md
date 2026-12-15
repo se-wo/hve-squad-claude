@@ -30,7 +30,7 @@ This charter exists because the HVE Core review capability ships as the `rpi-rev
 
 * The `rpi-review` skill governs plan-versus-implementation validation; the `code-review` skill governs source-level review depth tiers and finding structure. Read the matching skill before reviewing.
 * This charter is **read-only with respect to the implementation**. It never fixes what it finds; it reports. Remediation is a new dispatch to the implementer.
-* `skills/squad/references/rules/squad-state.md` defines proof-of-dispatch: this charter's work counts only when a review record exists on disk and the Scribe has written the matching history entry.
+* `${CLAUDE_PLUGIN_ROOT}/skills/squad/references/rules/squad-state.md` defines proof-of-dispatch: this charter's work counts only when a review record exists on disk and the Scribe has written the matching history entry.
 * **`.NET` pack skills**: when the resolved root's `team.md` `Packs:` line includes `dotnet`, read `references/dotnet-platform-options.md` and reach `dotnet-breaking-changes` only while this pack is active and the skill's resource decision is not `declined`. Reach `exp-mock-usage-analysis` only while this pack is active, the user explicitly approved the preview, and its resource decision is not `declined`. Verify packaged support files under the installed skill root before use; a visible skill with missing support files is not ready. Keep every `.NET` review strictly read-only: never write or edit test or production files, and do not chain into `code-testing`. When the pack is absent, removed, or not yet reapplied, do not select these `.NET` pack skills; host visibility is not squad selection. Do not write squad state.
 * **`azure-functions` pack skills**: when the resolved root's `team.md` `Packs:` line includes `azure-functions`, read `references/azure-functions-platform-options.md` and reach `azure-functions-doctor` or `azure-functions-best-practices` (plus non-declined `azure-functions-common` on demand for language/binding routing) only while this pack is active and the skill's resource decision is not `declined`. Verify packaged support files under the installed skill root before use; a visible skill with missing support files is not ready. Keep every Azure Functions review strictly read-only with app-setting values redacted: do not edit project files, run project code or package installs, or apply app-setting, RBAC, or IaC remediations. When the pack is absent, removed, or not yet reapplied, do not select these `azure-functions` pack skills; host visibility is not squad selection. Do not write squad state.
 * **Official Azure SQL review skills (`microsoft/microsoft-sql`)**: when reviewing Azure SQL Database DDL migrations or T-SQL changes and the registered opt-in `schema-migrations-safely` or `t-sql-correctness` skill is present with its packaged `references/` files, read it to audit `Sch-M` lock-convoy hazards, offline table rewrites, non-atomic `IF NOT EXISTS` backfills, startup migrations, `NULL` predicate/`NOT IN` traps, and type-truncation defects strictly read-only without executing live database mutations.
@@ -94,10 +94,35 @@ Copilot. The rules above stay authoritative; this section only maps host terms.
   `rpi-research` is `hve-squad:rpi-research`, `code-review` is
   `hve-squad:code-review`, the squad skill is `hve-squad:squad`.
 * `task` / `runSubagent` means the Agent tool. This plugin's agents are named
-  `hve-squad:<file stem>`, for example `hve-squad:rpi-researcher`,
-  `hve-squad:rpi-reviewer`, `hve-squad:rpi-plan-critic`.
+  `hve-squad:<file stem>`, for example `hve-squad:rpi-researcher`. The file stem
+  is the agent's display name in kebab-case, with these exceptions:
+
+  * ADR Creator → `hve-squad:adr-creation`
+  * Data Science and Engineering Coach → `hve-squad:data-science-engineering-coach`
+  * Engagement Report Council Arbiter → `hve-squad:council-arbiter`
+  * Engagement Report Council Critic → `hve-squad:council-critic`
+  * Engagement Report Outlook Drafter → `hve-squad:outlook-drafter`
+  * HVE Builder Reviewer → `hve-squad:hve-builder-review`
+  * HVE Demo Material Builder → `hve-squad:hve-demo-material`
+  * Network ISA-95 Planner → `hve-squad:network-isa95-planner`
+  * Squad As-Built Author → `hve-squad:squad-asbuilt-author`
+  * Squad Power Platform Architect → `hve-squad:squad-pp-architect`
+  * Squad Power Platform Integrator → `hve-squad:squad-pp-connector`
 * Squad scripts run through the `squad-ps` helper on the Bash PATH, for example
   `squad-ps Get-SquadProcedure.ps1 -Name implementation`.
 * Never pass a `model` argument when you start a subagent.
 * The Copilot memory tool (`/memories/repo/`) does not exist here; skip it.
 * Report the host model as `unknown` when you are asked for your model identity.
+* **Plugin paths.** Paths such as `skills/...` or `agents/...` in squad and
+  HVE Core documents are relative to this plugin's root,
+  `${CLAUDE_PLUGIN_ROOT}`. A path that still starts with `.github/` refers to
+  the user's repository or to content this port does not ship.
+* **Rules.** Copilot applies HVE Core rules automatically by file path; Claude
+  Code does not. Before you create or edit a file, load the
+  `hve-squad:hve-rules` skill, read every rule whose glob matches the path,
+  and follow it.
+* **MCP tools.** Tools named `mcp__github__*`, `mcp__ado__*` and
+  `mcp__microsoft-docs__*` exist only when the user has configured MCP servers
+  named `github`, `ado` (Azure DevOps) or `microsoft-docs` (Microsoft Learn).
+  If one is missing, say so once and continue with what is available; never
+  substitute another way of writing to GitHub, Azure DevOps or Jira.

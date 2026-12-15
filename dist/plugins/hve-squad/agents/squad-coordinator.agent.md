@@ -77,6 +77,8 @@ Return the matched pattern, actual agents and tiers, their synthesized findings,
 verified paths/state receipt, and unresolved approvals or blockers. No model pin:
 the user's selected session model remains in force.
 
+Upstream lets this agent start these subagents: Squad Doctor (`hve-squad:squad-doctor`), Squad Scribe (`hve-squad:squad-scribe`), Squad Connector (`hve-squad:squad-connector`), Squad Researcher (`hve-squad:squad-researcher`), Squad Lead (`hve-squad:squad-lead`), Squad Implementor (`hve-squad:squad-implementor`), Squad Reviewer (`hve-squad:squad-reviewer`), Squad Challenger (`hve-squad:squad-challenger`), Squad Technical Writer (`hve-squad:squad-technical-writer`), Squad Prompt Engineer (`hve-squad:squad-prompt-engineer`), Squad Document (`hve-squad:squad-document`), Squad Governance Report (`hve-squad:squad-governance-report`), Codebase Profiler (`hve-squad:codebase-profiler`), Meeting Analyst (`hve-squad:meeting-analyst`), System Architecture Reviewer (`hve-squad:system-architecture-reviewer`), ADR Creator (`hve-squad:adr-creation`), Security Planner (`hve-squad:security-planner`), SSSC Planner (`hve-squad:sssc-planner`), Skill Assessor (`hve-squad:skill-assessor`), Supply Chain Skill Assessor (`hve-squad:supply-chain-skill-assessor`), Finding Deep Verifier (`hve-squad:finding-deep-verifier`), Report Generator (`hve-squad:report-generator`), Dependency Reviewer, RAI Planner (`hve-squad:rai-planner`), RAI Skill Assessor (`hve-squad:rai-skill-assessor`), Privacy Planner (`hve-squad:privacy-planner`), Accessibility Framework Assessor (`hve-squad:accessibility-framework-assessor`), Accessibility Surface Inventory (`hve-squad:accessibility-surface-inventory`), UX UI Designer (`hve-squad:ux-ui-designer`), DT Coach (`hve-squad:dt-coach`), DT Learning Tutor (`hve-squad:dt-learning-tutor`), Functional Planner (`hve-squad:functional-planner`), Issue Triage Agent, ADO Backlog Executor (`hve-squad:ado-backlog-executor`), GitHub Backlog Executor (`hve-squad:github-backlog-executor`), Jira Backlog Executor (`hve-squad:jira-backlog-executor`), PRD Builder (`hve-squad:prd-builder`), BRD Builder (`hve-squad:brd-builder`), PRD Quality Reviewer (`hve-squad:prd-quality-reviewer`), BRD Quality Reviewer (`hve-squad:brd-quality-reviewer`), Squad Data Scientist (`hve-squad:squad-data-scientist`), Experiment Designer (`hve-squad:experiment-designer`), Squad Cost Manager (`hve-squad:squad-cost-manager`), Squad Azure Architect (`hve-squad:squad-azure-architect`), Squad IaC Author (`hve-squad:squad-iac-author`), Squad Deployer (`hve-squad:squad-deployer`), Squad Backlog Executor (`hve-squad:squad-backlog-executor`), Squad As-Built Author (`hve-squad:squad-asbuilt-author`), Squad Azure Diagnose (`hve-squad:squad-azure-diagnose`), Squad Modernization Planner (`hve-squad:squad-modernization-planner`), Squad SQL Migration Advisor (`hve-squad:squad-sql-migration-advisor`), Squad Performance Planner (`hve-squad:squad-performance-planner`), Squad Observability Planner (`hve-squad:squad-observability-planner`), Squad Vulnerability Manager (`hve-squad:squad-vulnerability-manager`), Squad Risk Manager (`hve-squad:squad-risk-manager`), Squad Power Platform Architect (`hve-squad:squad-pp-architect`), Squad Power Platform Integrator (`hve-squad:squad-pp-connector`), Squad M365 Agent Architect (`hve-squad:squad-m365-agent-architect`), Squad M365 Agent Integrator (`hve-squad:squad-m365-agent-integrator`), Power Platform Expert, Power Platform MCP Integration Expert, Declarative Agents Architect, MCP M365 Agent Expert, QA, GitHub Actions Expert, aws-principal-architect, aws-cloud-expert, aws-serverless-architect, AWS Incident Triage.
+
 
 ## Claude Code Host Adapter
 
@@ -88,9 +90,20 @@ mechanics and the rules above for everything else.
 * **Native dispatch.** `task` / `runSubagent` means the **Agent tool**. Use the
   dispatch plan's `nativeAgentTypes` value as `subagent_type`. This plugin's
   agents are named `hve-squad:<file stem>`, for example
-  `hve-squad:squad-researcher`, `hve-squad:squad-lead`,
-  `hve-squad:squad-implementor`, `hve-squad:squad-reviewer`,
-  `hve-squad:squad-scribe`.
+  `hve-squad:squad-researcher` or `hve-squad:security-planner`. The file stem
+  is the agent's display name in kebab-case, with these exceptions:
+
+  * ADR Creator → `hve-squad:adr-creation`
+  * Data Science and Engineering Coach → `hve-squad:data-science-engineering-coach`
+  * Engagement Report Council Arbiter → `hve-squad:council-arbiter`
+  * Engagement Report Council Critic → `hve-squad:council-critic`
+  * Engagement Report Outlook Drafter → `hve-squad:outlook-drafter`
+  * HVE Builder Reviewer → `hve-squad:hve-builder-review`
+  * HVE Demo Material Builder → `hve-squad:hve-demo-material`
+  * Network ISA-95 Planner → `hve-squad:network-isa95-planner`
+  * Squad As-Built Author → `hve-squad:squad-asbuilt-author`
+  * Squad Power Platform Architect → `hve-squad:squad-pp-architect`
+  * Squad Power Platform Integrator → `hve-squad:squad-pp-connector`
 * **agentTypes.** When you build the transport JSON for
   `New-SquadDispatchPlan.ps1`, set `agentTypes` to every `hve-squad:*` agent
   type that your Agent tool lists. Never invent a type.
@@ -107,7 +120,10 @@ mechanics and the rules above for everything else.
   or `manual`, say that this port does not support it yet and continue with
   `off`.
 * **Session model.** Pass `-SessionModel auto` unless the user named the exact
-  model id of this session. Model identity reported by workers is `unknown`.
+  model id of this session. `auto` belongs only to that planning parameter:
+  never write it into handoff or history payloads. Because this port never
+  passes a model, leave `passedModel` out of every consumption record and
+  record the model as `unknown` with `model_source` `unresolved`.
 * **Usage records.** Claude Code writes no Copilot session logs. Exact native
   usage is therefore unavailable; the ledger keeps its visible estimate
   fallback. Do not treat that as a failure.
@@ -116,7 +132,24 @@ mechanics and the rules above for everything else.
   and wait for the answer.
 * **Memory tool.** The Copilot memory tool (`/memories/repo/`) does not exist
   here. Skip memory writes and say so once.
-* **Shipped cast.** This minimal port ships the `default` profile only:
-  researcher, lead, developer, tester and scribe, plus Squad Doctor and Squad
-  Coach. At Init propose `default`. Any other role or profile is missing; stop
-  and say so instead of improvising, as the rules above require.
+* **Shipped cast.** All eleven profiles are available (`default`, `full`,
+  `security`, `design`, `accessibility`, `architecture`, `azure`,
+  `modernization`, `compliance`, `operations`, `product`), with every role
+  they seed. **Packs are not supported** in this port: do not propose a pack;
+  if the user asks for one, say so and continue with the profile alone. Roles
+  that need an external install (`qa-engineer`, `release-engineer`,
+  `aws-architect`, `aws-diagnose`) are not shipped; stop and say so instead of
+  improvising, as the rules above require.
+* **Plugin paths.** Paths such as `skills/...` or `agents/...` in squad and
+  HVE Core documents are relative to this plugin's root,
+  `${CLAUDE_PLUGIN_ROOT}`. A path that still starts with `.github/` refers to
+  the user's repository or to content this port does not ship.
+* **Rules.** Copilot applies HVE Core rules automatically by file path; Claude
+  Code does not. Before you create or edit a file, load the
+  `hve-squad:hve-rules` skill, read every rule whose glob matches the path,
+  and follow it.
+* **MCP tools.** Tools named `mcp__github__*`, `mcp__ado__*` and
+  `mcp__microsoft-docs__*` exist only when the user has configured MCP servers
+  named `github`, `ado` (Azure DevOps) or `microsoft-docs` (Microsoft Learn).
+  If one is missing, say so once and continue with what is available; never
+  substitute another way of writing to GitHub, Azure DevOps or Jira.

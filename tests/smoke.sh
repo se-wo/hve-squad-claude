@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Offline smoke test of the converted plugin's deterministic layer.
 # No model is called: it runs the squad scripts the coordinator would run for
-# one default-profile turn sequence, plus the three hook adapters.
+# one default-profile turn sequence, checks every profile's cast and a full-profile
+# dispatch plan, checks the converted agents, and runs the three hook adapters.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 plugin="${1:-$here/dist/plugins/hve-squad}"
@@ -20,6 +21,28 @@ git add -A && git -c user.email=t@example.com -c user.name=t commit -qm init
 ctx="$(squad-ps Get-SquadInitContext.ps1 -RepoRoot "$repo" -Profile default)"
 check "init context: all default roles available" \
   "[ \"\$(printf '%s' \"\$ctx\" | jq '[.members[] | select(.available)] | length')\" = 5 ]"
+
+# 1b. Every profile: each member resolves to a shipped agent
+for p in default full security design accessibility architecture azure modernization compliance operations product; do
+  c="$(squad-ps Get-SquadInitContext.ps1 -RepoRoot "$repo" -Profile "$p")"
+  check "profile $p: all members available" \
+    "printf '%s' \"\$c\" | jq -e '(.members | length) > 0 and ([.members[] | select(.available | not)] | length) == 0' >/dev/null"
+done
+
+# 1c. Converted agents: name equals file stem, preloaded skills are shipped
+names_ok=1; skills_ok=1
+for f in "$plugin"/agents/*.agent.md; do
+  stem="$(basename "$f" .agent.md)"
+  front="$(awk 'NR==1{next} /^---$/{exit} {print}' "$f")"
+  [ "$(printf '%s\n' "$front" | sed -n 's/^name: //p')" = "$stem" ] || { names_ok=0; echo "  name mismatch: $stem"; }
+  for s in $(printf '%s\n' "$front" | awk '/^skills:/{k=1;next} k&&/^  - /{print $2;next} {k=0}'); do
+    [ -f "$plugin/skills/$s/SKILL.md" ] || { skills_ok=0; echo "  $stem preloads missing skill $s"; }
+  done
+done
+check "agents: name equals file stem ($(ls "$plugin"/agents | wc -l) agents)" "[ $names_ok = 1 ]"
+check "agents: every preloaded skill is shipped" "[ $skills_ok = 1 ]"
+check "skills: hve-rules lists every rule file" \
+  "[ \$(ls \"$plugin/skills/hve-rules/rules\" | wc -l) = \$(grep -c '^| \[' \"$plugin/skills/hve-rules/SKILL.md\") ]"
 
 # 2. Confirmed init, direct
 cat > "$work/choices.json" <<'EOF'
@@ -43,6 +66,26 @@ check "plan: routingReady" "[ \"\$(printf '%s' \"\$plan\" | jq -r .routingReady)
 check "plan: 4 sequential waves" "[ \"\$(printf '%s' \"\$plan\" | jq '.waves | length')\" = 4 ]"
 check "plan: native types are hve-squad:*" "[ \"\$(printf '%s' \"\$plan\" | jq -r '[.units[].endpoint.nativeAgentTypes[]] | join(\",\")')\" = hve-squad:squad-researcher,hve-squad:squad-lead,hve-squad:squad-implementor,hve-squad:squad-reviewer ]"
 check "plan: no model override" "[ \"\$(printf '%s' \"\$plan\" | jq -r '[.units[].endpoint.model] | join(\"\")')\" = '' ]"
+
+# 4b. Full profile: every role resolves to a Claude Code agent type, no model;
+# the three live-Azure roles wait for a connection binding, as upstream requires
+full="$work/full"; mkdir -p "$full" && ( cd "$full" && git init -q && git -c user.email=t@example.com -c user.name=t commit -q --allow-empty -m init )
+jq '.profile = "full" | .runId = "run-full"' "$work/choices.json" > "$work/choices-full.json"
+squad-ps Get-SquadInitContext.ps1 -RepoRoot "$full" -ChoicesPath "$work/choices-full.json" -PayloadPath "$work/payload-full.json" >/dev/null
+squad-ps Initialize-Squad.ps1 -RepoRoot "$full" -PayloadPath "$work/payload-full.json" -Direct >/dev/null
+types="$(ls "$plugin/agents" | sed 's/\.agent\.md$//; s/^/hve-squad:/' | jq -R . | jq -sc .)"
+roles="$(squad-ps Get-SquadInitContext.ps1 -RepoRoot "$full" -Profile full | jq -c '[.members[].role[0]]')"
+jq -n --argjson r "$roles" --argjson t "$types" '{squadRoot:".copilot-tracking/squad",sessionModel:"auto",agentTypes:$t,
+  units:[$r[] | select(IN("deployer","asbuilt-author","azure-diagnose") | not) | {id:.,role:.,readOnly:true}]}' > "$work/plan-full.json"
+fplan="$(cd "$full" && squad-ps New-SquadDispatchPlan.ps1 -RepoRoot "$full" -InputPath "$work/plan-full.json" -ApplyModelRouting)"
+check "full plan: dispatchReady with $(printf '%s' "$roles" | jq 'length - 3') roles" "[ \"\$(printf '%s' \"\$fplan\" | jq -r .dispatchReady)\" = true ]"
+check "full plan: every unit has an hve-squad:* type" \
+  "printf '%s' \"\$fplan\" | jq -e 'all(.units[]; [.endpoint.nativeAgentTypes[]] | length > 0 and all(startswith(\"hve-squad:\")))' >/dev/null"
+check "full plan: no model override" "[ \"\$(printf '%s' \"\$fplan\" | jq -r '[.units[].endpoint.model // \"\" | select(. != \"\")] | length')\" = 0 ]"
+jq '.units = [{id:"deploy",role:"deployer"}]' "$work/plan-full.json" > "$work/plan-azure.json"
+aplan="$(cd "$full" && squad-ps New-SquadDispatchPlan.ps1 -RepoRoot "$full" -InputPath "$work/plan-azure.json" -ApplyModelRouting)"
+check "full plan: deployer waits for an Azure connection binding" \
+  "printf '%s' \"\$aplan\" | jq -e '.dispatchReady == false and .connectionBlockers[0].reasonCode == \"connection-binding-not-found\"' >/dev/null"
 
 # 5. One handoff per stage, each followed by the completion proof
 d="$(date +%Y-%m-%d)"

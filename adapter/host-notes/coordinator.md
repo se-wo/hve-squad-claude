@@ -10,9 +10,10 @@ mechanics and the rules above for everything else.
 * **Native dispatch.** `task` / `runSubagent` means the **Agent tool**. Use the
   dispatch plan's `nativeAgentTypes` value as `subagent_type`. This plugin's
   agents are named `hve-squad:<file stem>`, for example
-  `hve-squad:squad-researcher`, `hve-squad:squad-lead`,
-  `hve-squad:squad-implementor`, `hve-squad:squad-reviewer`,
-  `hve-squad:squad-scribe`.
+  `hve-squad:squad-researcher` or `hve-squad:security-planner`. The file stem
+  is the agent's display name in kebab-case, with these exceptions:
+
+{{AGENT_TYPE_EXCEPTIONS}}
 * **agentTypes.** When you build the transport JSON for
   `New-SquadDispatchPlan.ps1`, set `agentTypes` to every `hve-squad:*` agent
   type that your Agent tool lists. Never invent a type.
@@ -29,7 +30,10 @@ mechanics and the rules above for everything else.
   or `manual`, say that this port does not support it yet and continue with
   `off`.
 * **Session model.** Pass `-SessionModel auto` unless the user named the exact
-  model id of this session. Model identity reported by workers is `unknown`.
+  model id of this session. `auto` belongs only to that planning parameter:
+  never write it into handoff or history payloads. Because this port never
+  passes a model, leave `passedModel` out of every consumption record and
+  record the model as `unknown` with `model_source` `unresolved`.
 * **Usage records.** Claude Code writes no Copilot session logs. Exact native
   usage is therefore unavailable; the ledger keeps its visible estimate
   fallback. Do not treat that as a failure.
@@ -38,7 +42,12 @@ mechanics and the rules above for everything else.
   and wait for the answer.
 * **Memory tool.** The Copilot memory tool (`/memories/repo/`) does not exist
   here. Skip memory writes and say so once.
-* **Shipped cast.** This minimal port ships the `default` profile only:
-  researcher, lead, developer, tester and scribe, plus Squad Doctor and Squad
-  Coach. At Init propose `default`. Any other role or profile is missing; stop
-  and say so instead of improvising, as the rules above require.
+* **Shipped cast.** All eleven profiles are available (`default`, `full`,
+  `security`, `design`, `accessibility`, `architecture`, `azure`,
+  `modernization`, `compliance`, `operations`, `product`), with every role
+  they seed. **Packs are not supported** in this port: do not propose a pack;
+  if the user asks for one, say so and continue with the profile alone. Roles
+  that need an external install (`qa-engineer`, `release-engineer`,
+  `aws-architect`, `aws-diagnose`) are not shipped; stop and say so instead of
+  improvising, as the rules above require.
+{{COMMON_NOTES}}

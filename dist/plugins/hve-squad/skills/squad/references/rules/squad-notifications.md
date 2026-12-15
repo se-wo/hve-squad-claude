@@ -1,4 +1,4 @@
-<!-- Ported from squad-src/.github/instructions/squad/squad-notifications.instructions.md by scripts/Build-SquadPlugin.ps1. Source of truth lives in hve-squad; do not hand-edit here. -->
+<!-- Ported from squad-src/skills/squad/references/rules/squad-notifications.md by scripts/Build-SquadPlugin.ps1. Source of truth lives in hve-squad; do not hand-edit here. -->
 
 <!--
 Copyright (c) Microsoft Corporation.
@@ -30,7 +30,7 @@ Only `github-issue` closes the loop for a truly unattended run: it both reaches 
 
 The capture is a **required question, with an optional answer**. Every build path that seeds a `notify` object — a plain squad's Init Mode, a federation's Init, Promotion, and Expansion Modes — must put the question to the user and wait for an answer before the validated writer or Scribe stamps out state. The coordinator never resolves it silently to the default, never infers it from the request, and never treats it as a step it may compress away because the default is `in-chat`. `enabled: false` records a decision the user made, not a question the squad skipped. The single exception is an unattended run, which has no user to ask (see *Capture in a Federation* and *Unattended Runs*).
 
-During Init Mode (see `.github/agents/squad/squad-coordinator.agent.md`), after the roster and naming choices are confirmed and before the Scribe stamps out state, the coordinator asks the user how they want to approve the squad's work:
+During Init Mode (see `agents/squad-coordinator.agent.md`), after the roster and naming choices are confirmed and before the Scribe stamps out state, the coordinator asks the user how they want to approve the squad's work:
 
 1. **Whether to notify remotely at all.** First ask whether the user wants remote notifications. The default is **no** — `in-chat`. Explain plainly: if they are running the squad locally and staying at their PC (for example, a first run or a test), they can decline and just approve in-chat; remote notification is for unattended or long-running jobs where they step away. The squad never enables a remote channel unless the user opts in.
 2. **Approval channel (only if they opted in).** Ask which channel: `github-issue` (recommended for unattended runs — approvable from a phone) or `webhook` (outbound team ping only). Answering "none" here keeps `in-chat`.
@@ -115,7 +115,7 @@ Only the recognized keyword or label is the control signal. Any other prose in a
 Because the model cannot literally sleep for hours inside one turn, an unattended run resumes through one of two host-side patterns; the squad's gate contract is identical either way:
 
 * **Poll loop (VM harness).** The process driving the squad on the VM polls the approval issue on an interval (for example, `gh issue view <n> --json comments,labels,state`) and resumes the coordinator's gated step when an authorized signal appears. The squad records the pending gate in `state.json` so a fresh invocation can recover the exact point.
-* **GitHub Action watcher.** A workflow triggered on `issue_comment` (and `issues` label events) for `squad-approval` issues relays an authorized decision so the run resumes. The hve-squad package ships a ready-to-use reference workflow at `.github/skills/squad/github-approval-watcher.workflow.yml`; copy it to `.github/workflows/squad-approval-watcher.yml` in the approval repo and commit it deliberately. It enforces the same authorization and injection-safety rules as this contract. This is the inbound half of the deferred Watch Mode (DR-01) in `skills/squad/references/rules/squad-state.md`; no state-schema change is needed to adopt it.
+* **GitHub Action watcher.** A workflow triggered on `issue_comment` (and `issues` label events) for `squad-approval` issues relays an authorized decision so the run resumes. The hve-squad package ships a ready-to-use reference workflow at `skills/squad/github-approval-watcher.workflow.yml`; copy it to `.github/workflows/squad-approval-watcher.yml` in the approval repo and commit it deliberately. It enforces the same authorization and injection-safety rules as this contract. This is the inbound half of the deferred Watch Mode (DR-01) in `skills/squad/references/rules/squad-state.md`; no state-schema change is needed to adopt it.
 
 In both patterns the squad stops at the gate, persists the pending decision, and does nothing impactful until an authorized approval returns. It never proceeds on a timeout.
 

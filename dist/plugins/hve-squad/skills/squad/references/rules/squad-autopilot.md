@@ -1,4 +1,4 @@
-<!-- Ported from squad-src/.github/instructions/squad/squad-autopilot.instructions.md by scripts/Build-SquadPlugin.ps1. Source of truth lives in hve-squad; do not hand-edit here. -->
+<!-- Ported from squad-src/skills/squad/references/rules/squad-autopilot.md by scripts/Build-SquadPlugin.ps1. Source of truth lives in hve-squad; do not hand-edit here. -->
 
 <!--
 Copyright (c) Microsoft Corporation.
@@ -30,7 +30,7 @@ The single opt-in is the `/squad` prompt input `mode=autopilot`. When the input 
 * The coordinator runs the Pipeline Contract below across the matched work instead of the normal single-pattern, single-turn classification.
 * The coordinator records the opt-in through the Squad Scribe so the autopilot-run history file (see History Entries) carries the per-run opt-in evidence.
 
-When the input is absent, the coordinator runs the normal interactive per-turn protocol from `.github/agents/squad/squad-coordinator.agent.md`, where each routed stage is gated by its routing autonomy tier.
+When the input is absent, the coordinator runs the normal interactive per-turn protocol from `agents/squad-coordinator.agent.md`, where each routed stage is gated by its routing autonomy tier.
 
 ## Pipeline Contract
 
@@ -39,7 +39,7 @@ Resolve each work role's saved connector default per the skill's
 
 Autopilot runs the squad's roles as an ordered pipeline. Each stage dispatches the roles that own it (resolved through `team.md`), waits for their findings, runs and verifies its ordinary handoff, and advances to the next stage without a human turn — except where a Human Gate (below) fires.
 
-**Precondition — the squad must be built first.** Before the Research stage runs, a confirmed squad must exist: `.copilot-tracking/squad/team.md` and `routing.md` are present. When they are missing, the coordinator runs Init Mode (propose → confirm → create) from `.github/agents/squad/squad-coordinator.agent.md` to completion — including the user's profile confirmation — and only then enters the pipeline. Autopilot never auto-seeds the roster or starts Research without a built squad; the opt-in sequences the work, it does not waive the build.
+**Precondition — the squad must be built first.** Before the Research stage runs, a confirmed squad must exist: `.copilot-tracking/squad/team.md` and `routing.md` are present. When they are missing, the coordinator runs Init Mode (propose → confirm → create) from `agents/squad-coordinator.agent.md` to completion — including the user's profile confirmation — and only then enters the pipeline. Autopilot never auto-seeds the roster or starts Research without a built squad; the opt-in sequences the work, it does not waive the build.
 
 0. **Pre-work gates.** Two gates guard the front of the pipeline. They fire on inverse triggers, so at most one of them does real work on any given run.
    * **0a — Discovery gate (opt-in, `product` and `full` only).** When the active roster is `product` or `full`, the run's work is grounded in **no** requirement or input artifact, and the request states a goal rather than a settled task, offer the discovery gate per `skills/squad/references/rules/squad-discovery-gate.md` **before entering the pipeline** — at the same turn edge as the squad build and the profile confirmation, never mid-pipeline. When the user supplies a `discovery=` input, run that depth without asking. An accepted session dispatches the depth's roles, which interview the user, writes a brief through `analyst`, and records a `## Discovery Verdict` through the validated verdict writer; the brief then becomes the run's grounding input, so stage 0b is no longer a no-op. A declined session records a `Depth: skip` verdict and leaves this stage a no-op. In every other profile the stage is a silent no-op rather than an escalation. The gate is **never available on an unattended path** (Watch Mode or any headless run), where the triggering payload becomes the input artifact for stage 0b instead.
@@ -91,7 +91,7 @@ Artifact paths below are the **single-squad** paths. In a federation they are re
 | implement | `developer`                                                                    | `.copilot-tracking/changes/*`             | a plan artifact and a non-`Stop` Council Verdict or a Council Waiver exist |
 | review    | `tester`                                                                       | a review record + `history/<agent>.md`    | implementation changes exist                           |
 
-When a required artifact is missing, the coordinator dispatches the owning agent to produce it — it never authors the artifact itself and never advances on assumed completion. When the owning agent is not installed, the coordinator stops and escalates per *Dispatch Discipline* in `.github/agents/squad/squad-coordinator.agent.md`.
+When a required artifact is missing, the coordinator dispatches the owning agent to produce it — it never authors the artifact itself and never advances on assumed completion. When the owning agent is not installed, the coordinator stops and escalates per *Dispatch Discipline* in `agents/squad-coordinator.agent.md`.
 
 For a **deliverable fan-out** run (see above), the single `implement` row expands into one sub-row per planned deliverable: each owning specialist must produce its artifact at that role's `Deliverable Root` (from `team.md`, per *Deliverable Roots* in `skills/squad/references/rules/squad-roster.md`) and its own `history/<agent>.md` entry before the Review stage runs. The Review stage does not begin until every planned deliverable has a recorded artifact or the coordinator has escalated the gap.
 

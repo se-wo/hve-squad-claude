@@ -1,4 +1,4 @@
-<!-- Ported from squad-src/.github/instructions/squad/squad-watch-mode.instructions.md by scripts/Build-SquadPlugin.ps1. Source of truth lives in hve-squad; do not hand-edit here. -->
+<!-- Ported from squad-src/skills/squad/references/rules/squad-watch-mode.md by scripts/Build-SquadPlugin.ps1. Source of truth lives in hve-squad; do not hand-edit here. -->
 
 <!--
 Copyright (c) Microsoft Corporation.
@@ -9,7 +9,7 @@ Licensed under the MIT license.
 
 These conventions define **Watch Mode**: the event-driven, "continuous AI" trigger half of the squad. Watch Mode turns a repository event — a new issue, a pull request, a `/squad` comment, a schedule, a manual dispatch, or a push — into a squad run, and publication follows the cold Watch contract rather than a chat reply.
 
-Watch Mode is the outbound counterpart to the inbound approval half already shipped at `.github/skills/squad/github-approval-watcher.workflow.yml`. It realizes the **Deferred: Watch Mode (DR-01)** item in `skills/squad/references/rules/squad-state.md` without a state-schema change.
+Watch Mode is the outbound counterpart to the inbound approval half already shipped at `skills/squad/github-approval-watcher.workflow.yml`. It realizes the **Deferred: Watch Mode (DR-01)** item in `skills/squad/references/rules/squad-state.md` without a state-schema change.
 
 Like the notification contract, Watch Mode is **transport-agnostic**: it specifies *when* an event becomes a run, *how the event is authorized and read*, and *what the run produces* — not the runtime that executes it. The package ships no runner.
 
@@ -22,7 +22,7 @@ Watch Mode is not a fourth autonomy mode. It is a **trigger** in front of the ex
 | What starts a run | Watch Mode (this file) |
 | How a run advances stage-to-stage | `skills/squad/references/rules/squad-autopilot.md` |
 | How a Human Gate is approved remotely | `skills/squad/references/rules/squad-notifications.md` |
-| How the approval flows back | `.github/skills/squad/github-approval-watcher.workflow.yml` |
+| How the approval flows back | `skills/squad/github-approval-watcher.workflow.yml` |
 | Where a run's state lives | `skills/squad/references/rules/squad-federation.md` (an event-scoped sub-squad) |
 
 A Watch Mode run **is** an autopilot run with four additions: an event-driven opt-in, a headless runtime, a pull-request terminal deliverable, and an event-scoped federation sub-squad that holds the run's state. It reuses the autopilot pipeline, the council, the proof-of-dispatch rule, the consumption ledger, and the `github-issue` approval channel unchanged. Setting Watch Mode never waives the autopilot Human Gates.
@@ -87,11 +87,11 @@ Watch Mode requires a **headless agent runtime** because the squad has no separa
 2. Dispatch subagents via `runSubagent` or `task`.
 3. Read and write repository files, run `git`, and use `gh` (or the GitHub MCP) to open a pull request.
 
-The package **ships no runtime**. A consumer supplies one, and the contract in this file is identical across runners. The shipped reference workflow (`.github/skills/squad/squad-watch.workflow.yml`) targets the **GitHub Copilot CLI** (`copilot -p "<prompt>"`), which natively loads the deployed `.github/agents`, `.github/instructions`, and skills so the Squad Coordinator and cast are available unchanged; it authenticates with a `COPILOT_GITHUB_TOKEN` fine-grained PAT carrying the Copilot Requests permission (the built-in Actions token does not carry Copilot access). A self-hosted VM harness is the alternative. When no runtime is available, Watch Mode does not degrade to inline coordinator work; the trigger simply produces no run, exactly as an unavailable notification transport degrades to in-chat.
+The package **ships no runtime**. A consumer supplies one, and the contract in this file is identical across runners. The shipped reference workflow (`skills/squad/squad-watch.workflow.yml`) targets the **GitHub Copilot CLI** (`copilot -p "<prompt>"`), which natively loads the deployed `.github/agents`, `.github/instructions`, and skills so the Squad Coordinator and cast are available unchanged; it authenticates with a `COPILOT_GITHUB_TOKEN` fine-grained PAT carrying the Copilot Requests permission (the built-in Actions token does not carry Copilot access). A self-hosted VM harness is the alternative. When no runtime is available, Watch Mode does not degrade to inline coordinator work; the trigger simply produces no run, exactly as an unavailable notification transport degrades to in-chat.
 
 A reference trigger workflow ships as documentation only under the squad skill folder (alongside `github-approval-watcher.workflow.yml`) and never runs from the package; a consumer copies it into `.github/workflows/` deliberately.
 
-An optional reference GitHub Issue Form, `.github/skills/squad/squad-task.issue-template.yml`, ships alongside `squad-watch.workflow.yml` for the label gate specifically. Copied to `.github/ISSUE_TEMPLATE/squad-task.yml`, it adds a "Squad task" option to the repository's New Issue page that pre-applies the `squad/auto` label at creation — a convenience only, never a requirement: applying the label by hand to any ordinary issue starts a run just the same.
+An optional reference GitHub Issue Form, `skills/squad/squad-task.issue-template.yml`, ships alongside `squad-watch.workflow.yml` for the label gate specifically. Copied to `.github/ISSUE_TEMPLATE/squad-task.yml`, it adds a "Squad task" option to the repository's New Issue page that pre-applies the `squad/auto` label at creation — a convenience only, never a requirement: applying the label by hand to any ordinary issue starts a run just the same.
 
 ## Terminal Deliverable Contract
 

@@ -2,14 +2,27 @@
 
 > **English summary:** Unofficial conversion of the GitHub Copilot plugin
 > [microsoft/hve-squad](https://github.com/microsoft/hve-squad) into a Claude Code plugin
-> (profile `default` only). Install with `/plugin marketplace add se-wo/hve-squad-claude` and
+> (all eleven profiles, no packs). Install with `/plugin marketplace add se-wo/hve-squad-claude` and
 > `/plugin install hve-squad@hve-squad-claude`; needs PowerShell 7.4+. Not affiliated with
 > Microsoft or Anthropic. Documentation below is in German.
 
 Konvertiert das offizielle GitHub-Copilot-Plugin von
 [microsoft/hve-squad](https://github.com/microsoft/hve-squad) in ein Claude-Code-Plugin.
-Diese erste Version deckt das Profil **default** ab: Squad Coordinator mit Researcher,
-Lead, Implementor, Reviewer und Scribe.
+Enthalten sind alle elf Profile von HVE Squad mit allen Rollen, die sie besetzen:
+
+| Profil | Wofür |
+|---|---|
+| `default` | allgemeine Arbeit: Researcher, Lead, Implementor, Reviewer, Scribe |
+| `security` | Sicherheit, Lieferkette, Datenschutz, Responsible AI |
+| `design`, `accessibility` | UX/UI; Barrierefreiheit als Ziel |
+| `architecture`, `azure`, `modernization` | Architektur; Bauen auf Azure; Altsysteme modernisieren |
+| `compliance`, `operations` | Nachweise für Audits; Betrieb und Incidents |
+| `product` | Anforderungen, Design Thinking, Roadmap |
+| `full` | alle 27 Fachrollen |
+
+Dazu kommen alle 89 Agenten und 105 Skills des Copilot-Plugins (darunter die von HVE Core,
+z. B. RPI, Code Review, Security Planner, PRD Builder). **Packs** wie `aks` oder
+`power-platform` sind nicht enthalten.
 
 Inoffiziell, nicht von Microsoft oder Anthropic. Upstream-Lizenzen und -Hinweise werden
 mitkopiert; siehe `NOTICE.md`.
@@ -21,8 +34,9 @@ mitkopiert; siehe `NOTICE.md`.
 | `.claude-plugin/marketplace.json` | Marketplace-Datei (erzeugt). Liegt im Repo-Root, damit sich das Repo direkt als Marketplace hinzufügen lässt |
 | `Build-ClaudePlugin.ps1` | Konverter. Holt Upstream, ruft dessen Buildskript auf und baut daraus das Plugin in `dist/` |
 | `upstream.json` | gepinnter Upstream-Stand: hve-squad-Tag und -Commit, hve-core-Commit |
-| `port.json` | Herausgeber und Repo-URL dieses Ports (landen in `plugin.json` und `marketplace.json`) |
-| `adapter/host-notes/` | Abschnitt, der an jeden Agenten angehängt wird: übersetzt Copilot-Begriffe (task/runSubagent, Modelle, Memory) nach Claude Code |
+| `port.json` | Herausgeber, Repo-URL und Port-Revision (landen in `plugin.json` und `marketplace.json`) |
+| `adapter/host-notes/` | Abschnitt, der an jeden Agenten angehängt wird: übersetzt Copilot-Begriffe (task/runSubagent, Modelle, Memory, Pfade, Rules, MCP) nach Claude Code |
+| `adapter/make-icon.py`, `adapter/icon.png` | Plugin-Icon und das Skript, das es zeichnet |
 | `adapter/hooks/claude-adapter.sh` | übersetzt Ein- und Ausgabe der Upstream-Hooks; verwirft „allow“, damit normale Rückfragen erhalten bleiben |
 | `adapter/bin/squad-ps` | startet die Squad-PowerShell-Skripte aus dem installierten Plugin |
 | `adapter/plugin-README.md` | README im Plugin |
@@ -52,6 +66,16 @@ bash tests/smoke.sh
 
 Voraussetzung auf jedem Rechner, der das Plugin nutzt: PowerShell 7.4+ (`pwsh`) im PATH.
 
+Je nach Rolle zusätzlich:
+
+- **Python 3** und **Node.js** für einzelne Skills (z. B. Diagramme, Code-Review-Skripte).
+- **Azure CLI** (`az`), Bicep oder Terraform für die Azure-Rollen in `azure`, `operations`
+  und `full`. Deployer, As-Built Author und Azure Diagnose arbeiten erst, wenn ein
+  Azure-Ziel verbunden ist (Agent `hve-squad:squad-connection-setup`).
+- Optional **MCP-Server** mit den Namen `github`, `ado` (Azure DevOps) und
+  `microsoft-docs` (Microsoft Learn). Ohne sie arbeiten Functional Planner, Backlog
+  Manager und einige andere nur eingeschränkt.
+
 Lokal ohne Installation:
 
 ```bash
@@ -77,8 +101,8 @@ Claude Code legt installierte Plugins nach Versionsnummer ab und aktualisiert nu
 die Version ändert. Die Version lautet `<Upstream-Version>-claude.<PortRevision>`.
 
 - **Neues Upstream-Release:** Tag und Commit in `upstream.json` eintragen (den hve-core-Commit
-  aus `apm.yml` des neuen Tags übernehmen), `-PortRevision` bleibt 1.
-- **Nur der Port ändert sich:** mit `-PortRevision 2`, `3` usw. bauen.
+  aus `apm.yml` des neuen Tags übernehmen) und `revision` in `port.json` auf 1 setzen.
+- **Nur der Port ändert sich:** `revision` in `port.json` erhöhen.
 
 Dann `CHANGELOG.md` ergänzen, `dist/` und `.claude-plugin/` committen und pushen. Die CI
 schlägt fehl, wenn `dist/` nicht zum Build passt. Nutzer holen das Update mit
@@ -86,21 +110,46 @@ schlägt fehl, wenn `dist/` nicht zum Build passt. Nutzer holen das Update mit
 
 ## Was der Konverter ändert
 
-1. **Agenten-Frontmatter:** `name` in kebab-case (Claude-Code-Pflicht), Copilot-Modell-Pins
-   werden zu `sonnet`/`haiku`/`opus`, Copilot-Toolnamen zu Claude-Toolnamen. Die Originalwerte
-   bleiben als `squad-name` und `squad-model` erhalten.
-2. **Vier Parser-Patches** in `SquadCoordinator.psm1`, `Write-SquadHandoff.ps1` und
+1. **Agenten** (alle 89) liegen flach unter `agents/<Dateiname>.agent.md` und heißen in
+   Claude Code `hve-squad:<Dateiname>`. Die Frontmatter wird umgebaut: `name` in kebab-case,
+   Copilot-Modell-Pins werden zu `sonnet`/`haiku`/`opus`, Copilot-Werkzeuge zu Claude-Werkzeugen
+   (`ask_user` → `AskUserQuestion`, `github/…` → `mcp__github__…` usw.), vorgeladene Skills
+   bleiben erhalten. Originalname und -modell stehen in `squad-name` und `squad-model`.
+2. **Pfade:** Verweise auf HVE-Core-Quellpfade (`.github/skills/…`, `.github/agents/…`,
+   `.github/instructions/…`) zeigen danach auf die Plugin-Struktur, in Agenten und `SKILL.md`
+   über `${CLAUDE_PLUGIN_ROOT}`.
+3. **Rules:** Die 42 Copilot-Anweisungen, die Copilot je nach Dateipfad automatisch einblendet,
+   stehen im Skill `hve-squad:hve-rules`. Die Agenten werden angewiesen, ihn vor dem Schreiben
+   einer Datei zu prüfen.
+4. **Skills mit anderer Lizenz als MIT** werden unverändert kopiert; in ihnen werden keine Pfade
+   umgeschrieben.
+5. **Vier Parser-Patches** in `SquadCoordinator.psm1`, `Write-SquadHandoff.ps1` und
    `Resolve-SquadModelRoute.ps1`, damit sie `squad-name`/`squad-model` lesen. Jeder Patch prüft,
    dass seine Stelle genau einmal vorkommt; ändert sich Upstream, bricht der Build ab statt still
    falsch zu bauen.
-3. **Host-Hinweise** am Ende jedes Agenten.
-4. **Drei Hooks** über den Adapter: `impactful-action-gate` (fragt vor `git push`, Deploy, Merge,
+6. **Host-Hinweise** am Ende jedes Agenten.
+7. **Drei Hooks** über den Adapter: `impactful-action-gate` (fragt vor `git push`, Deploy, Merge,
    `rm -rf` usw.), `state-write-guard` (verweigert das Überschreiben von `decisions.md` und
    History-Dateien), `session-start-check`.
 
+## Live-Läufe
+
+Mit `claude -p`, Sonnet und vorher angelegtem Squad, je in einem kleinen Testrepo:
+
+| Profil | Auftrag | Ablauf | Ergebnis | Kosten |
+| --- | --- | --- | --- | --- |
+| `product` | PRD für wiederkehrende Aufgaben | Researcher, Lead, PRD Builder, Functional Planner, Reviewer, dann Nacharbeit | PRD, Work Items, Review | 2,32 $ |
+| `security` | `auth.py` härten (MD5, Vergleich ohne konstante Zeit, Path Traversal) | Researcher, Lead, Implementor, Reviewer, Nacharbeit, zweites Review | scrypt mit PBKDF2-Fallback, `compare_digest`, Namens-Allowlist; 56 Tests grün | 3,56 $ |
+
+Beim Security-Lauf hat der Lead den Auftrag als Implementierung geplant. Den Security
+Planner hat er deshalb nicht beauftragt, obwohl er im Team steht. Ein Assessment wie
+„Prüf das Repo gegen OWASP“ würde ihn ansprechen; das ist noch nicht live getestet.
+
 ## Grenzen dieser Version
 
-- Nur Profil `default`; andere Rollen fehlen und der Coordinator stoppt, statt zu improvisieren.
+- Keine Packs und keine extern installierten Rollen (`qa-engineer`, `release-engineer`, AWS).
+- Rules wirken nicht automatisch wie in Copilot, sondern nur, wenn ein Agent den Skill
+  `hve-rules` liest.
 - Kein Modellrouting (`ranked`/`economy`/`manual`), kein Kostendeckel, keine Federation,
   keine Connectoren, kein Watch Mode.
 - Der Verbrauchs-Ledger nutzt Schätzwerte: `SquadUsage.psm1` liest Copilot-Sitzungsprotokolle,
@@ -113,6 +162,8 @@ schlägt fehl, wenn `dist/` nicht zum Build passt. Nutzer holen das Update mit
 
 ## Lizenz
 
-Konvertercode, Adapter und Tests: MIT (`LICENSE`). Das erzeugte Plugin in `dist/` besteht
-größtenteils aus Microsoft-Inhalten unter MIT; deren Lizenz- und Hinweisdateien liegen im Plugin.
-Details in `NOTICE.md`, Sicherheitsmeldungen nach `SECURITY.md`.
+Konvertercode, Adapter und Tests: MIT (`LICENSE`). Das erzeugte Plugin in `dist/` besteht aus
+Microsoft-Inhalten, überwiegend unter MIT. 28 Skills stehen ganz oder teilweise unter CC BY 4.0,
+CC BY-SA 3.0/4.0, Apache 2.0 oder der Open Government Licence v3.0; sie sind unverändert
+übernommen und in `PORT-NOTICE.md` im Plugin aufgelistet. Details in `NOTICE.md`,
+Sicherheitsmeldungen nach `SECURITY.md`.

@@ -1,4 +1,4 @@
-<!-- Ported from squad-src/.github/instructions/squad/squad-intake-gate.instructions.md by scripts/Build-SquadPlugin.ps1. Source of truth lives in hve-squad; do not hand-edit here. -->
+<!-- Ported from squad-src/skills/squad/references/rules/squad-intake-gate.md by scripts/Build-SquadPlugin.ps1. Source of truth lives in hve-squad; do not hand-edit here. -->
 
 <!--
 Copyright (c) Microsoft Corporation.

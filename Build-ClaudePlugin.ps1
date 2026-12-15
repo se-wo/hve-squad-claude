@@ -36,9 +36,9 @@ param(
     [string]$OutputRoot = (Join-Path $PSScriptRoot 'dist'),
     [string]$MarketplaceRoot = $PSScriptRoot,
     [string]$MarketplaceName = 'hve-squad-claude',
-    # Raise for every published rebuild of the same upstream version: Claude Code
-    # caches an installed plugin by version and only updates when it changes.
-    [ValidateRange(1, 999)][int]$PortRevision = 1
+    # Overrides "revision" in port.json. Raise it for every published rebuild of the
+    # same upstream version: Claude Code caches a plugin by version.
+    [ValidateRange(0, 999)][int]$PortRevision = 0
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -100,6 +100,8 @@ if ($pinnedBuild) {
 }
 $cb = (Resolve-Path $CopilotBuildRoot).Path
 $upstream = Get-Content (Join-Path $cb 'plugin.json') -Raw | ConvertFrom-Json
+$port = Get-Content (Join-Path $PSScriptRoot 'port.json') -Raw | ConvertFrom-Json
+if (-not $PortRevision) { $PortRevision = if ($port.PSObject.Properties['revision'] -and $port.revision) { [int]$port.revision } else { 1 } }
 $version = ($upstream.version -replace '\+.*$', '') + "-claude.$PortRevision"
 
 # ---- 2. Output skeleton ----------------------------------------------------------
@@ -128,33 +130,11 @@ function Write-Utf8([string]$Path, [string]$Text) {
     [IO.File]::WriteAllText($Path, ($Text -replace "`r`n", "`n"), [Text.UTF8Encoding]::new($false))
 }
 
-# ---- 3. Agents ------------------------------------------------------------------
-$agents = [ordered]@{
-    'agents/squad/squad-coordinator.agent.md' = 'coordinator'
-    'agents/squad/squad-researcher.agent.md'  = 'worker'
-    'agents/squad/squad-lead.agent.md'        = 'worker'
-    'agents/squad/squad-implementor.agent.md' = 'worker'
-    'agents/squad/squad-reviewer.agent.md'    = 'worker'
-    'agents/squad/squad-scribe.agent.md'      = 'worker'
-    'agents/squad/squad-doctor.agent.md'      = 'worker'
-    'agents/squad/squad-coach.agent.md'       = 'worker'
-    '.github/plugins/base/agents/hve-core/subagents/rpi-researcher.agent.md'  = 'worker'
-    '.github/plugins/base/agents/hve-core/subagents/rpi-reviewer.agent.md'    = 'worker'
-    '.github/plugins/base/agents/hve-core/subagents/rpi-plan-critic.agent.md' = 'worker'
-}
-$toolMap = @{
-    'read' = @('Read'); 'search' = @('Grep', 'Glob'); 'edit' = @('Edit', 'Write')
-    'execute' = @('Bash'); 'agent' = @('Agent'); 'web' = @('WebFetch', 'WebSearch')
-}
-$notes = @{
-    coordinator = Get-Content (Join-Path $adapter 'host-notes/coordinator.md') -Raw
-    worker      = Get-Content (Join-Path $adapter 'host-notes/worker.md') -Raw
-}
-
-function ConvertTo-ClaudeAgent([string]$Text, [string]$Stem, [string]$Kind) {
+# ---- 3. Inventory -----------------------------------------------------------------
+function Split-Frontmatter([string]$Text, [string]$What) {
     $Text = $Text.TrimStart([char]0xfeff) -replace "`r`n", "`n"
     $m = [regex]::Match($Text, '\A---\n(?<front>.*?)\n---\n(?<body>.*)\z', 'Singleline')
-    if (-not $m.Success) { throw "No frontmatter in $Stem" }
+    if (-not $m.Success) { throw "No frontmatter in $What" }
     $fields = [ordered]@{}
     $key = $null
     foreach ($line in $m.Groups['front'].Value -split "`n") {
@@ -162,57 +142,227 @@ function ConvertTo-ClaudeAgent([string]$Text, [string]$Stem, [string]$Kind) {
         if ($km.Success) { $key = $km.Groups['k'].Value; $fields[$key] = $km.Groups['v'].Value; continue }
         if ($key) { $fields[$key] += "`n" + $line }
     }
-    $squadName = $fields['name'].Trim().Trim('"', "'")
+    [pscustomobject]@{ Fields = $fields; Body = $m.Groups['body'].Value }
+}
+function Get-ListValue([string]$Raw) {
+    @(($Raw -replace '[\[\]"'']', '') -split '[,\n]' | ForEach-Object { $_.Trim().TrimStart('-').Trim() } | Where-Object { $_ })
+}
+function ConvertTo-Kebab([string]$Name) { ($Name.ToLowerInvariant() -replace '[^a-z0-9]+', '-').Trim('-') }
+function Get-SkillLicense([string]$Dir) {
+    $l = (Split-Frontmatter (Get-Content (Join-Path $Dir 'SKILL.md') -Raw) $Dir).Fields['license']
+    if ($l) { $l.Trim().Trim('"', "'") } else { 'MIT' }   # no field: HVE Core's repository licence
+}
+
+# Agents: everything the upstream plugin ships, keyed by file stem.
+$agentFiles = [Collections.Generic.SortedDictionary[string, string]]::new([StringComparer]::Ordinal)
+foreach ($rel in @(@($upstream.agents) + 'agents')) {
+    $p = Join-Path $cb $rel
+    if (-not (Test-Path $p)) { throw "Upstream agent missing: $rel" }
+    $files = if (Test-Path $p -PathType Container) { @(Get-ChildItem $p -Recurse -File -Filter '*.agent.md') } else { @(Get-Item $p) }
+    foreach ($f in $files) {
+        $stem = $f.Name -replace '\.agent\.md$', ''
+        if ($stem -cnotmatch '^[a-z0-9]+(-[a-z0-9]+)*$') { throw "Agent file stem is not kebab-case: $($f.FullName)" }
+        if ($agentFiles.ContainsKey($stem) -and $agentFiles[$stem] -ne $f.FullName) { throw "Two upstream agents share the stem $stem." }
+        $agentFiles[$stem] = $f.FullName
+    }
+}
+$agentDocs = @{}; $typeByName = @{}
+foreach ($stem in $agentFiles.Keys) {
+    $doc = Split-Frontmatter (Get-Content $agentFiles[$stem] -Raw) $stem
+    $agentDocs[$stem] = $doc
+    $typeByName[$doc.Fields['name'].Trim().Trim('"', "'")] = $stem
+}
+
+# Skills: the squad skill plus every upstream skill, flattened to skills/<name>.
+$skillDirs = [ordered]@{}
+foreach ($rel in @($upstream.skills)) {
+    $d = Join-Path $cb $rel.TrimEnd('/')
+    if (-not (Test-Path (Join-Path $d 'SKILL.md'))) { throw "Upstream skill missing: $rel" }
+    $name = Split-Path $d -Leaf
+    if ($skillDirs.Contains($name)) { throw "Two upstream skills share the name $name." }
+    $skillDirs[$name] = $d
+}
+if (-not $skillDirs.Contains('squad')) { $skillDirs['squad'] = Join-Path $cb 'skills/squad' }
+if ($skillDirs.Contains('hve-rules')) { throw 'An upstream skill is called hve-rules; rename the rules skill.' }
+$skillLicense = [ordered]@{}
+foreach ($n in $skillDirs.Keys) { $skillLicense[$n] = Get-SkillLicense $skillDirs[$n] }
+
+# Rules (Copilot instructions with applyTo globs) become the hve-rules skill.
+$rules = [Collections.Generic.SortedDictionary[string, string]]::new([StringComparer]::Ordinal)
+foreach ($rel in @($upstream.rules)) {
+    $f = Join-Path $cb $rel
+    $base = (Split-Path $f -Leaf) -replace '\.instructions\.md$', '' -replace '\.md$', ''
+    if ($rules.ContainsKey($base)) { throw "Two upstream rules share the name $base." }
+    $rules[$base] = $f
+}
+$squadRules = @{}
+Get-ChildItem (Join-Path $cb 'skills/squad/references/rules') -File -Filter '*.md' | ForEach-Object { $squadRules[$_.BaseName] = $true }
+
+# ---- 4. Path rewriting ------------------------------------------------------------
+# Upstream documents point at HVE Core source paths (.github/skills/<group>/<name>/...,
+# .github/agents/..., .github/instructions/...). Map those that this plugin ships to
+# their place in the plugin; anything else (the user's repository, packs) stays.
+$refPattern = '\.github/(?:plugins/[a-z0-9-]+/)?(?:skills|agents|instructions)/[A-Za-z0-9_./-]*[A-Za-z0-9_/-]'
+$script:refResolved = 0
+$script:refUnresolved = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+function Resolve-UpstreamRef([string]$Ref) {
+    $m = [regex]::Match($Ref, '^\.github/(?:plugins/[a-z0-9-]+/)?(?<kind>skills|agents|instructions)/(?<rest>.*)$')
+    $trail = if ($Ref.EndsWith('/')) { '/' } else { '' }
+    $parts = @($m.Groups['rest'].Value.Trim('/') -split '/' | Where-Object { $_ })
+    if ($parts.Count -eq 0) { return $null }
+    switch ($m.Groups['kind'].Value) {
+        'skills' {
+            for ($i = 0; $i -lt $parts.Count; $i++) {
+                if ($skillDirs.Contains($parts[$i])) {
+                    $tail = if ($i -lt $parts.Count - 1) { '/' + ($parts[($i + 1)..($parts.Count - 1)] -join '/') } else { '' }
+                    return "skills/$($parts[$i])$tail$trail"
+                }
+            }
+        }
+        'agents' {
+            if ($parts[-1] -match '^(?<s>.+)\.agent\.md$' -and $agentFiles.ContainsKey($Matches['s'])) { return "agents/$($Matches['s']).agent.md" }
+        }
+        'instructions' {
+            if ($parts[-1] -match '^(?<b>.+)\.instructions\.md$') {
+                if ($rules.ContainsKey($Matches['b'])) { return "skills/hve-rules/rules/$($Matches['b']).md" }
+                if ($squadRules.ContainsKey($Matches['b'])) { return "skills/squad/references/rules/$($Matches['b']).md" }
+            }
+        }
+    }
+    return $null
+}
+function Convert-PluginRefs([string]$Text, [string]$Prefix) {
+    $Text = [regex]::Replace($Text, $refPattern, {
+            param($mm)
+            $r = Resolve-UpstreamRef $mm.Value
+            if ($r) { $script:refResolved++; return $Prefix + $r }
+            [void]$script:refUnresolved.Add($mm.Value); return $mm.Value
+        })
+    # Plugin-relative agent paths: upstream nests agents in folders, this plugin does not.
+    $Text = [regex]::Replace($Text, '(?<![\w./}$-])agents/(?:[a-z0-9-]+/)*(?<s>[a-z0-9-]+)\.agent\.md', {
+            param($mm)
+            if ($agentFiles.ContainsKey($mm.Groups['s'].Value)) { return "$($Prefix)agents/$($mm.Groups['s'].Value).agent.md" }
+            return $mm.Value
+        })
+    if ($Prefix) {
+        # Text that Claude Code loads (agents, SKILL.md) gets absolute paths through
+        # ${CLAUDE_PLUGIN_ROOT}; reference files keep plugin-relative paths.
+        $Text = [regex]::Replace($Text, '(?<![\w./}$-])skills/(?<n>[a-z0-9-]+)(?=/)', {
+                param($mm)
+                if ($skillDirs.Contains($mm.Groups['n'].Value) -or $mm.Groups['n'].Value -eq 'hve-rules') { return $Prefix + $mm.Value }
+                return $mm.Value
+            })
+    }
+    $Text
+}
+$rootPrefix = '${CLAUDE_PLUGIN_ROOT}/'
+
+# ---- 5. Agents ----------------------------------------------------------------------
+$toolMap = @{
+    'read' = @('Read'); 'search' = @('Grep', 'Glob'); 'edit' = @('Edit', 'Write')
+    'execute' = @('Bash'); 'agent' = @('Agent'); 'web' = @('WebFetch', 'WebSearch')
+    'skill' = @('Skill'); 'ask_user' = @('AskUserQuestion')
+    'microsoft-docs/*' = @('mcp__microsoft-docs__microsoft_docs_search', 'mcp__microsoft-docs__microsoft_docs_fetch', 'mcp__microsoft-docs__microsoft_code_sample_search', 'WebFetch', 'WebSearch')
+}
+# Copilot-only host tools without a Claude Code counterpart.
+$dropTools = @('vscode/memory', 'open_canvas', 'invoke_canvas_action', 'list_canvas_capabilities')
+$script:unmappedTools = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+$script:missingSkills = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+
+$exceptions = foreach ($n in ($typeByName.Keys | Sort-Object)) {
+    if ((ConvertTo-Kebab $n) -ne $typeByName[$n]) { "  * $n → ``hve-squad:$($typeByName[$n])``" }
+}
+$common = Get-Content (Join-Path $adapter 'host-notes/common.md') -Raw
+$notes = @{}
+foreach ($k in 'coordinator', 'worker') {
+    $notes[$k] = (Get-Content (Join-Path $adapter "host-notes/$k.md") -Raw).
+        Replace('{{AGENT_TYPE_EXCEPTIONS}}', ($exceptions -join "`n")).Replace('{{COMMON_NOTES}}', $common)
+}
+
+foreach ($stem in $agentFiles.Keys) {
+    $doc = $agentDocs[$stem]; $f = $doc.Fields
     $out = [Collections.Generic.List[string]]::new()
-    $out.Add("name: $Stem")
-    $out.Add("description: $($fields['description'])")
-    $out.Add("squad-name: $squadName")
-    if ($fields.Contains('model')) {
-        $pin = $fields['model'].Trim().Trim('"', "'")
-        $out.Add("squad-model: $pin")
-        $alias = [regex]::Match($pin, '^Claude (?<a>Sonnet|Haiku|Opus|Fable)\b')
+    $out.Add("name: $stem")
+    $out.Add("description: $($f['description'])")
+    $out.Add("squad-name: $($f['name'].Trim().Trim('"', "'"))")
+    if ($f.Contains('model')) {
+        $pinText = $f['model'].Trim().Trim('"', "'")
+        $out.Add("squad-model: $pinText")
+        $alias = [regex]::Match($pinText, '^Claude (?<a>Sonnet|Haiku|Opus|Fable)\b')
         if ($alias.Success) { $out.Add("model: $($alias.Groups['a'].Value.ToLowerInvariant())") }
     }
-    if ($fields.Contains('tools')) {
-        $raw = $fields['tools'] -replace '[\[\]"'']', ''
+    if ($f.Contains('tools')) {
         $tools = [Collections.Generic.List[string]]::new()
-        foreach ($t in ($raw -split '[,\n]' | ForEach-Object { $_.Trim().TrimStart('-').Trim() } | Where-Object { $_ })) {
-            if ($toolMap.ContainsKey($t)) { foreach ($c in $toolMap[$t]) { if (-not $tools.Contains($c)) { $tools.Add($c) } } }
+        foreach ($t in (Get-ListValue $f['tools'])) {
+            $mapped = if ($toolMap.ContainsKey($t)) { $toolMap[$t] }
+            elseif ($t -match '^(?<srv>[A-Za-z0-9-]+)/(?<tool>[A-Za-z0-9_-]+)$' -and $t -notin $dropTools) { , "mcp__$($Matches['srv'])__$($Matches['tool'])" }
+            else { if ($t -notin $dropTools) { [void]$script:unmappedTools.Add($t) }; @() }
+            foreach ($c in $mapped) { if (-not $tools.Contains($c)) { $tools.Add($c) } }
         }
-        foreach ($c in 'Skill') { if (-not $tools.Contains($c)) { $tools.Add($c) } }
+        if (-not $tools.Contains('Skill')) { $tools.Add('Skill') }
         $out.Add("tools: $($tools -join ', ')")
     }
-    if ($fields.Contains('disable-model-invocation')) { $out.Add("disable-model-invocation: $($fields['disable-model-invocation'].Trim())") }
-    return "---`n" + ($out -join "`n") + "`n---`n" + $m.Groups['body'].Value.TrimEnd() + "`n" + $notes[$Kind]
+    if ($f.Contains('skills')) {
+        $keep = foreach ($s in (Get-ListValue $f['skills'])) {
+            if ($skillDirs.Contains($s)) { $s } else { [void]$script:missingSkills.Add("$stem -> $s") }
+        }
+        if ($keep) { $out.Add("skills:"); foreach ($k in $keep) { $out.Add("  - $k") } }
+    }
+    if ($f.Contains('disable-model-invocation')) { $out.Add("disable-model-invocation: $($f['disable-model-invocation'].Trim())") }
+    $body = Convert-PluginRefs $doc.Body.TrimEnd() $rootPrefix
+    if ($f.Contains('agents')) {
+        $allowed = foreach ($a in (Get-ListValue $f['agents'])) {
+            if ($typeByName.ContainsKey($a)) { "$a (``hve-squad:$($typeByName[$a])``)" } elseif ($a -ne '*') { $a }
+        }
+        if ($allowed) { $body += "`n`nUpstream lets this agent start these subagents: $(@($allowed) -join ', ')." }
+    }
+    $kind = if ($stem -eq 'squad-coordinator') { 'coordinator' } else { 'worker' }
+    Write-Utf8 (Join-Path $plugin "agents/$stem.agent.md") ("---`n" + ($out -join "`n") + "`n---`n" + $body + "`n" + $notes[$kind])
 }
 
-foreach ($rel in $agents.Keys) {
-    $src = Join-Path $cb $rel
-    if (-not (Test-Path $src)) { throw "Upstream agent missing: $rel" }
-    $stem = [IO.Path]::GetFileName($rel) -replace '\.agent\.md$', ''
-    $text = ConvertTo-ClaudeAgent (Get-Content $src -Raw) $stem $agents[$rel]
-    Write-Utf8 (Join-Path $plugin "agents/$stem.agent.md") $text
+# ---- 6. Skills ----------------------------------------------------------------------
+# Skills under a licence other than MIT are copied unchanged, so the port makes no
+# adaptation of CC BY, CC BY-SA, Apache or OGL material.
+foreach ($n in $skillDirs.Keys) {
+    $dest = Join-Path $plugin "skills/$n"
+    Copy-Item $skillDirs[$n] $dest -Recurse
+    if ($skillLicense[$n] -ne 'MIT') { continue }
+    Get-ChildItem $dest -Recurse -File -Filter '*.md' | ForEach-Object {
+        $text = [IO.File]::ReadAllText($_.FullName)
+        $new = Convert-PluginRefs $text $(if ($_.Name -eq 'SKILL.md') { $rootPrefix } else { '' })
+        if ($new -cne $text) { Write-Utf8 $_.FullName $new }
+    }
 }
-
-# ---- 4. Skills ------------------------------------------------------------------
-Copy-Item (Join-Path $cb 'skills/squad') (Join-Path $plugin 'skills/squad') -Recurse
 Remove-Item (Join-Path $plugin 'skills/squad/extensions') -Recurse -Force -ErrorAction SilentlyContinue
-$hveSkills = @(
-    '.github/plugins/base/skills/rpi/rpi'
-    '.github/plugins/base/skills/rpi/rpi-research'
-    '.github/plugins/base/skills/rpi/rpi-plan'
-    '.github/plugins/base/skills/rpi/rpi-plan-critique'
-    '.github/plugins/base/skills/rpi/rpi-implement'
-    '.github/plugins/base/skills/rpi/rpi-review'
-    '.github/plugins/base/skills/rpi/rpi-refine'
-    '.github/plugins/base/skills/coding-standards/code-review'
-    '.github/plugins/sdlc/skills/hve-core/documentation'
-)
-foreach ($rel in $hveSkills) {
-    $src = Join-Path $cb $rel
-    if (-not (Test-Path (Join-Path $src 'SKILL.md'))) { throw "Upstream skill missing: $rel" }
-    Copy-Item $src (Join-Path $plugin ('skills/' + (Split-Path $rel -Leaf))) -Recurse
+
+$ruleRows = foreach ($base in $rules.Keys) {
+    $text = [IO.File]::ReadAllText($rules[$base])
+    $doc = Split-Frontmatter $text $base
+    $glob = if ($doc.Fields['applyTo']) { ($doc.Fields['applyTo'].Trim().Trim('"', "'") -split '\s*,\s*' | ForEach-Object { "``$_``" }) -join ', ' } else { 'on request' }
+    $desc = ((($doc.Fields['description'] -replace '^\s*[>|][-+]?', '') -replace '\s+', ' ').Trim().Trim('"', "'")) -replace '\|', '\|'
+    New-Item -ItemType Directory -Force -Path (Join-Path $plugin 'skills/hve-rules/rules') | Out-Null
+    Write-Utf8 (Join-Path $plugin "skills/hve-rules/rules/$base.md") (Convert-PluginRefs $text '')
+    "| [$base](rules/$base.md) | $glob | $desc |"
 }
+Write-Utf8 (Join-Path $plugin 'skills/hve-rules/SKILL.md') @"
+---
+name: hve-rules
+description: HVE Core rules that GitHub Copilot applies automatically by file path, such as Markdown and writing style, Python, C#, Rust, Bicep, Terraform and the .copilot-tracking artifact formats. Use before creating or editing a file, and follow every rule whose glob matches its path.
+license: MIT
+---
+
+# HVE Core rules
+
+GitHub Copilot loads these rules on its own when a file that matches a rule's
+``applyTo`` glob is being read or written. Claude Code has no such mechanism for
+plugins, so check this table before you create or edit a file, read each rule
+whose glob matches the path, and follow it. "on request" rules apply when a
+task or another rule names them. The rule files are in ```${CLAUDE_SKILL_DIR}/rules/``.
+
+| Rule | Applies to | Purpose |
+|---|---|---|
+$($ruleRows -join "`n")
+"@
 
 # Squad scripts identify agents by their Copilot display name and read the
 # Copilot model pin from frontmatter. Claude Code requires a kebab-case `name`
@@ -249,12 +399,14 @@ Edit-Exact 'Resolve-SquadModelRoute.ps1' `
     "-replace '\s*\((?:copilot|github|anthropic|openai)\)\s*$', '').Trim() }`n        }`n        if (`$name -ceq `$AgentName) { return `$model }" `
     "-replace '\s*\((?:copilot|github|anthropic|openai)\)\s*$', '').Trim() } }`n        }`n        if (`$name -ceq `$AgentName) { return `$model }"
 
-# ---- 5. Hooks and helper --------------------------------------------------------
+# ---- 7. Hooks and helper --------------------------------------------------------
 foreach ($s in 'session-start-check', 'impactful-action-gate', 'state-write-guard') {
     Copy-Item (Join-Path $cb "hooks/scripts/$s.sh") (Join-Path $plugin 'hooks/scripts')
 }
 Copy-Item (Join-Path $adapter 'hooks/claude-adapter.sh') (Join-Path $plugin 'hooks')
 Copy-Item (Join-Path $adapter 'bin/squad-ps') (Join-Path $plugin 'bin')
+# Plugin icon (adapter/make-icon.py draws it); the validator finds it at this path.
+Copy-Item (Join-Path $adapter 'icon.png') (Join-Path $plugin '.claude-plugin/icon.png')
 $hook = { param($ev, $stem) [ordered]@{ type = 'command'; command = "bash `"`${CLAUDE_PLUGIN_ROOT}/hooks/claude-adapter.sh`" $ev $stem"; timeout = 10 } }
 $hooks = [ordered]@{
     hooks = [ordered]@{
@@ -267,20 +419,23 @@ $hooks = [ordered]@{
 }
 Write-Utf8 (Join-Path $plugin 'hooks/hooks.json') (($hooks | ConvertTo-Json -Depth 10) + "`n")
 
-# ---- 6. Manifests, licences, readme ---------------------------------------------
+# ---- 8. Manifests, licences, readme ---------------------------------------------
 # Publisher of this port (port.json), not Microsoft: issues about the port belong here.
-$port = Get-Content (Join-Path $PSScriptRoot 'port.json') -Raw | ConvertFrom-Json
 $publisher = if ($port.publisher) { "$($port.publisher)" } else { 'Unofficial HVE Squad port' }
 if (-not $port.repository) {
     Write-Warning 'port.json has no repository: homepage falls back to upstream. Fill it in before publishing.'
 }
+# SPDX expression covering every licence a shipped skill declares.
+$spdx = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+foreach ($l in $skillLicense.Values) { foreach ($id in ($l -split '\s+AND\s+')) { if ($id -ne 'MIT') { [void]$spdx.Add($id.Trim()) } } }
+$licenseExpr = (@('MIT') + @($spdx)) -join ' AND '
 $manifest = [ordered]@{
     name        = 'hve-squad'
     version     = $version
-    description = 'Unofficial Claude Code port of HVE Squad (microsoft/hve-squad), default profile only: a coordinator with researcher, lead, implementor, reviewer and scribe, gated Research-Plan-Implement-Review, and squad state under .copilot-tracking/squad/.'
+    description = 'Unofficial Claude Code port of HVE Squad (microsoft/hve-squad): a coordinator that casts a squad from eleven profiles (default, full, security, design, accessibility, architecture, azure, modernization, compliance, operations, product), gated Research-Plan-Implement-Review, and squad state under .copilot-tracking/squad/. Packs are not included.'
     author      = [ordered]@{ name = $publisher }
     homepage    = if ($port.repository) { "$($port.repository)" } else { 'https://github.com/microsoft/hve-squad' }
-    license     = 'MIT'
+    license     = $licenseExpr
     keywords    = @('hve', 'hve-squad', 'multi-agent', 'rpi')
 }
 if ($port.repository) { $manifest['repository'] = "$($port.repository)" }
@@ -288,7 +443,7 @@ Write-Utf8 (Join-Path $plugin '.claude-plugin/plugin.json') (($manifest | Conver
 $market = [ordered]@{
     name    = $MarketplaceName
     owner   = [ordered]@{ name = $publisher }
-    description = 'Unofficial Claude Code conversion of HVE Squad (microsoft/hve-squad), default profile.'
+    description = 'Unofficial Claude Code conversion of HVE Squad (microsoft/hve-squad): all eleven profiles, no packs.'
     plugins = @([ordered]@{
             name        = 'hve-squad'
             source      = "./$pluginSource"
@@ -305,24 +460,44 @@ foreach ($f in 'LICENSE.TXT', 'NOTICE', 'third-party') {
 $provenance = if ($pinnedBuild) {
     "Built from microsoft/hve-squad $($pin.hveSquad.tag) (commit $($pin.hveSquad.commit))`nand microsoft/hve-core commit $($pin.hveCore.commit)."
 } else { 'Development build from an unpinned upstream build: not for publication.' }
+$licenseRows = foreach ($n in $skillLicense.Keys) { if ($skillLicense[$n] -ne 'MIT') { "| skills/$n | $($skillLicense[$n]) |" } }
 Write-Utf8 (Join-Path $plugin 'PORT-NOTICE.md') @"
 # Unofficial port
 
 This plugin is an unofficial, automated conversion of HVE Squad $($upstream.version)
-(https://github.com/microsoft/hve-squad, MIT) and its pinned HVE Core content
-(https://github.com/microsoft/hve-core, MIT) for Claude Code. It is not published,
+(https://github.com/microsoft/hve-squad) and its pinned HVE Core content
+(https://github.com/microsoft/hve-core) for Claude Code. It is not published,
 endorsed or supported by Microsoft. Upstream licences and notices are kept in
-LICENSE.TXT, NOTICE and third-party/. NOTICE also describes HVE Core skills derived
-from OWASP publications (CC BY-SA 4.0); none of those skills is part of this port,
-which ships only MIT-licensed content.
+LICENSE.TXT, NOTICE and third-party/.
 
-Changes made by the conversion: agent frontmatter rewritten for Claude Code
-(kebab-case names, model aliases, tool names) with the original values kept in
-squad-name and squad-model; a "Claude Code Host Adapter" section appended to each
-agent; SquadCoordinator.psm1, Write-SquadHandoff.ps1 and Resolve-SquadModelRoute.ps1
-read squad-name/squad-model; three hook scripts are
-wrapped by hooks/claude-adapter.sh; bin/squad-ps added. Only the default-profile
-cast is included.
+## Licences
+
+Content is MIT-licensed (Copyright (c) Microsoft Corporation) unless a skill's
+SKILL.md declares otherwise. These skills declare other licences and are copied
+**unchanged**; their attribution is in the skill itself and in NOTICE and
+third-party/:
+
+| Skill | Licence |
+|---|---|
+$($licenseRows -join "`n")
+
+## Changes made by the conversion
+
+* Agents: frontmatter rewritten for Claude Code (kebab-case names, model aliases,
+  tool names, MCP tool names, preloaded skills) with the original name and model
+  kept in squad-name and squad-model; agents moved to agents/<file stem>.agent.md;
+  upstream subagent lists turned into a sentence; a "Claude Code Host Adapter"
+  section appended.
+* Paths: references to HVE Core source paths (.github/skills, .github/agents,
+  .github/instructions) rewritten to this plugin's layout in agents and in
+  MIT-licensed skills and rules.
+* Skills flattened to skills/<name>/. HVE Core rules (Copilot instructions)
+  collected in the skills/hve-rules skill.
+* SquadCoordinator.psm1, Write-SquadHandoff.ps1 and Resolve-SquadModelRoute.ps1
+  read squad-name/squad-model; three hook scripts wrapped by
+  hooks/claude-adapter.sh; bin/squad-ps added.
+* Not included: packs and their external resources, the externally installed
+  cast (QA, GitHub Actions Expert, AWS agents), Copilot-only extensions.
 
 $provenance
 "@
@@ -330,4 +505,8 @@ $provenance
 if ($pinnedBuild) { Remove-Item $cb -Recurse -Force -ErrorAction SilentlyContinue }
 Write-Host "Claude plugin written to $plugin (version $version)"
 Write-Host "Marketplace file: $(Join-Path $MarketplaceRoot '.claude-plugin/marketplace.json') (source ./$pluginSource)"
+Write-Host "Licence: $licenseExpr"
+Write-Host "Path references rewritten: $script:refResolved; left unchanged (user repository or not shipped): $($script:refUnresolved.Count)"
+if ($script:unmappedTools.Count) { Write-Host "Tools without a Claude Code counterpart, dropped: $($script:unmappedTools -join ', ')" }
+if ($script:missingSkills.Count) { Write-Host "Preloaded skills not shipped, dropped: $($script:missingSkills -join '; ')" }
 Write-Host ("Agents: {0}  Skills: {1}" -f (Get-ChildItem (Join-Path $plugin 'agents')).Count, (Get-ChildItem (Join-Path $plugin 'skills') -Directory).Count)

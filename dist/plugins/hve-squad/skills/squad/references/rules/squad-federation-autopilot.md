@@ -1,4 +1,4 @@
-<!-- Ported from squad-src/.github/instructions/squad/squad-federation-autopilot.instructions.md by scripts/Build-SquadPlugin.ps1. Source of truth lives in hve-squad; do not hand-edit here. -->
+<!-- Ported from squad-src/skills/squad/references/rules/squad-federation-autopilot.md by scripts/Build-SquadPlugin.ps1. Source of truth lives in hve-squad; do not hand-edit here. -->
 
 <!--
 Copyright (c) Microsoft Corporation.
@@ -32,7 +32,7 @@ The single opt-in is the `mode=autopilot` input on `/squad-federation` without a
 
 ## Precondition — the Federation Must Be Built First
 
-Before the meta-pipeline runs, a confirmed federation must exist: `.copilot-tracking/squad/federation.md` and `meta-routing.md` are present, and every targeted sub-squad already has its built squad tree under `members/<name>/` (`team.md` and `routing.md` present). When the federation is missing, the coordinator runs **Federation Init Mode** (propose → confirm → create) from `.github/agents/squad/squad-federation-coordinator.agent.md` to completion — including the user's confirmation of the sub-squad set — and only then enters the meta-pipeline. When the federation exists but a targeted sub-squad is not yet built, the coordinator escalates to run that sub-squad's Init before autopilot sequences it.
+Before the meta-pipeline runs, a confirmed federation must exist: `.copilot-tracking/squad/federation.md` and `meta-routing.md` are present, and every targeted sub-squad already has its built squad tree under `members/<name>/` (`team.md` and `routing.md` present). When the federation is missing, the coordinator runs **Federation Init Mode** (propose → confirm → create) from `agents/squad-federation-coordinator.agent.md` to completion — including the user's confirmation of the sub-squad set — and only then enters the meta-pipeline. When the federation exists but a targeted sub-squad is not yet built, the coordinator escalates to run that sub-squad's Init before autopilot sequences it.
 
 Federation autopilot never auto-seeds the federation or a sub-squad roster and never starts a meta-run without a built federation; the opt-in sequences the work, it does not waive the build.
 
@@ -120,5 +120,5 @@ When the meta-pipeline reaches Consolidated final-outcome validation:
 * `skills/squad/references/rules/squad-autonomous.md`
 * `skills/squad/references/rules/squad-notifications.md`
 * `skills/squad/references/rules/squad-watch-mode.md`
-* `.github/agents/squad/squad-federation-coordinator.agent.md`
-* `.github/agents/squad/squad-coordinator.agent.md`
+* `agents/squad-federation-coordinator.agent.md`
+* `agents/squad-coordinator.agent.md`

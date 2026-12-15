@@ -1,4 +1,4 @@
-<!-- Ported from squad-src/.github/instructions/squad/squad-mcp-capability.instructions.md by scripts/Build-SquadPlugin.ps1. Source of truth lives in hve-squad; do not hand-edit here. -->
+<!-- Ported from squad-src/skills/squad/references/rules/squad-mcp-capability.md by scripts/Build-SquadPlugin.ps1. Source of truth lives in hve-squad; do not hand-edit here. -->
 
 <!--
 Copyright (c) Microsoft Corporation.
@@ -9,7 +9,7 @@ Licensed under the MIT license.
 
 These conventions tell the Squad Coordinator and every dispatched role how to choose between a Model Context Protocol (MCP) server and a non-MCP default for a given capability. Dispatched roles do not assume an MCP is present. A missing MCP never authorizes an ambient host target: use the preferred MCP, a target-admitted fallback, or return `blocked`.
 
-The hve-squad package ships a small reference template at `.github/skills/squad/mcp.template.json` (alongside the squad skill `SKILL.md`) that the consumer may merge into their own `.vscode/mcp.json`. The package never reads or writes the consumer's `.vscode/mcp.json`.
+The hve-squad package ships a small reference template at `skills/squad/mcp.template.json` (alongside the squad skill `SKILL.md`) that the consumer may merge into their own `.vscode/mcp.json`. The package never reads or writes the consumer's `.vscode/mcp.json`.
 
 ## Capability Map
 
@@ -72,11 +72,11 @@ Only explicit `mode=drawio` may use an installed `hediet.vscode-drawio` extensio
 
 ## Consumer Override
 
-The consumer owns every write to `.vscode/mcp.json`. The hve-squad APM package ships only the reference template at `.github/skills/squad/mcp.template.json` and never overwrites the consumer's MCP configuration. Consumers are free to:
+The consumer owns every write to `.vscode/mcp.json`. The hve-squad APM package ships only the reference template at `skills/squad/mcp.template.json` and never overwrites the consumer's MCP configuration. Consumers are free to:
 
 * Adopt the template verbatim by copying its `inputs` and `servers` entries into their `.vscode/mcp.json`.
 * Merge only selected entries from the template with servers they already have configured.
 * Add servers the template does not include (for example, a community draw.io MCP, an Azure Cost MCP when one ships, or any other server they trust).
 * Remove servers from their own `.vscode/mcp.json` at any time; dispatched roles evaluate a target-admitted fallback per the capability map.
 
-The HVE Core installer follows the same boundary. For the canonical merge pattern that consumers may reuse when seeding `.vscode/mcp.json` from multiple templates, see `apm_modules/microsoft/hve-core/.github/skills/installer/hve-core-installer/SKILL.md`. Treat that skill as a reference; do not duplicate its content into the squad package.
+The HVE Core installer follows the same boundary. For the canonical merge pattern that consumers may reuse when seeding `.vscode/mcp.json` from multiple templates, see `apm_modules/microsoft/hve-core/skills/hve-core-installer/SKILL.md`. Treat that skill as a reference; do not duplicate its content into the squad package.

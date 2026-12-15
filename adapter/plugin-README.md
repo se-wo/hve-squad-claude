@@ -1,4 +1,4 @@
-# HVE Squad für Claude Code (inoffizieller Port, Profil default)
+# HVE Squad für Claude Code (inoffizieller Port)
 
 Dieses Plugin bringt den Koordinationsablauf von [HVE Squad](https://github.com/microsoft/hve-squad)
 nach Claude Code: Ein Squad Coordinator verteilt eine Anfrage auf Researcher, Lead,
@@ -29,23 +29,37 @@ Oder lokal ohne Installation: `claude --plugin-dir <repo>/dist/plugins/hve-squad
 claude --agent hve-squad:squad-coordinator
 ```
 
-Dann `init` senden, die Fragen beantworten (Profil `default`), und danach die Arbeitsanfrage,
+Dann `init` senden, die Fragen beantworten (Profil wählen, z. B. `default` oder `security`), und danach die Arbeitsanfrage,
 z. B. `Füge dem Login-Formular Eingabevalidierung hinzu, mit Tests` oder mit
 `mode=autopilot` davor.
 
 ## Enthalten
 
-- Agenten: squad-coordinator, squad-researcher, squad-lead, squad-implementor,
-  squad-reviewer, squad-scribe, squad-doctor, squad-coach, rpi-researcher, rpi-reviewer,
-  rpi-plan-critic
-- Skills: squad, rpi, rpi-research, rpi-plan, rpi-plan-critique, rpi-implement,
-  rpi-review, rpi-refine, code-review, documentation
+- Alle elf Profile: `default`, `full`, `security`, `design`, `accessibility`,
+  `architecture`, `azure`, `modernization`, `compliance`, `operations`, `product`
+- 89 Agenten (Squad und HVE Core), aufrufbar als `hve-squad:<name>`, z. B.
+  `hve-squad:squad-coordinator`, `hve-squad:security-planner`, `hve-squad:prd-builder`
+- 106 Skills, darunter `hve-squad:squad`, die RPI-Skills, `code-review` und
+  `hve-rules` (die Copilot-Rules von HVE Core)
 - Hooks: Freigabe-Haltepunkt vor `git push`, Deploy, Merge usw.; Schutz der
   append-only-Dateien des Squad-States; Statushinweis beim Sitzungsstart
 - `squad-ps`: Hilfsbefehl, der die Squad-PowerShell-Skripte startet
 
+## Optional
+
+- Python 3 und Node.js für einzelne Skills; Azure CLI, Bicep oder Terraform für die
+  Azure-Rollen. Deployer, As-Built Author und Azure Diagnose brauchen zuerst ein
+  verbundenes Azure-Ziel (`hve-squad:squad-connection-setup`).
+- MCP-Server namens `github`, `ado` und `microsoft-docs` für Agenten, die GitHub,
+  Azure DevOps oder Microsoft Learn direkt abfragen.
+
 ## Nicht enthalten
 
-Andere Profile und Packs, `routing=ranked|economy|manual`, `cost-ceiling`, Federation,
-Connectoren, Watch Mode, Squad Studio, exakte Verbrauchsdaten (der Ledger nutzt
-Schätzwerte, weil Claude Code keine Copilot-Sitzungsprotokolle schreibt).
+Packs, extern installierte Rollen (QA, GitHub Actions Expert, AWS),
+`routing=ranked|economy|manual`, `cost-ceiling`, Federation, Connectoren, Watch Mode,
+Squad Studio, exakte Verbrauchsdaten (der Ledger nutzt Schätzwerte, weil Claude Code
+keine Copilot-Sitzungsprotokolle schreibt). Rules wirken nicht automatisch wie in
+Copilot, sondern über den Skill `hve-rules`.
+
+Lizenzen: überwiegend MIT; 28 Skills stehen ganz oder teilweise unter CC BY, CC BY-SA,
+Apache 2.0 oder OGL v3.0 und sind unverändert übernommen. Siehe `PORT-NOTICE.md`.

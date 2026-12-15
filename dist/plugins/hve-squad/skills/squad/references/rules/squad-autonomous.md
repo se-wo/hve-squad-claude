@@ -1,4 +1,4 @@
-<!-- Ported from squad-src/.github/instructions/squad/squad-autonomous.instructions.md by scripts/Build-SquadPlugin.ps1. Source of truth lives in hve-squad; do not hand-edit here. -->
+<!-- Ported from squad-src/skills/squad/references/rules/squad-autonomous.md by scripts/Build-SquadPlugin.ps1. Source of truth lives in hve-squad; do not hand-edit here. -->
 
 <!--
 Copyright (c) Microsoft Corporation.
@@ -26,7 +26,7 @@ The single opt-in is the `/squad` prompt input `mode=autonomous`. When the input
 * The coordinator engages the loop contract below for the matched implementation pattern.
 * The coordinator records the opt-in through the Scribe so the autonomous-loop history file (see the History Entries section) carries the per-turn opt-in evidence.
 
-When the input is absent, the coordinator runs the normal per-turn protocol from `.github/agents/squad/squad-coordinator.agent.md` and does not enter the loop.
+When the input is absent, the coordinator runs the normal per-turn protocol from `agents/squad-coordinator.agent.md` and does not enter the loop.
 
 ## Loop Contract
 

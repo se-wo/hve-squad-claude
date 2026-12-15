@@ -38,7 +38,7 @@ This is a **single-purpose action**: it drops hook files into the consuming repo
 ## What This Skill Does Not Do
 
 * It does not run `apm install` or seed any roster/profile state.
-* It does not enable Watch Mode itself — the two GitHub Actions workflows (`skills/squad/github-approval-watcher.workflow.yml`, `skills/squad/squad-watch.workflow.yml`) are a separate, explicit copy-and-commit step a consumer performs when they want Watch Mode's actual trigger and approval enforcement, not just its hooks-layer backstop.
+* It does not enable Watch Mode itself — the two GitHub Actions workflows (`${CLAUDE_PLUGIN_ROOT}/skills/squad/github-approval-watcher.workflow.yml`, `${CLAUDE_PLUGIN_ROOT}/skills/squad/squad-watch.workflow.yml`) are a separate, explicit copy-and-commit step a consumer performs when they want Watch Mode's actual trigger and approval enforcement, not just its hooks-layer backstop.
 * It does not touch `.mcp.json` or any MCP server registration.
 * It does not replace the agent and reference rules. Hooks are runtime backstops and may be unavailable on a host or version.
 
