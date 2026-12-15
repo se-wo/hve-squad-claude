@@ -45,6 +45,7 @@ z. B. `Füge dem Login-Formular Eingabevalidierung hinzu, mit Tests` oder mit
   append-only-Dateien des Squad-States; Statushinweis beim Sitzungsstart;
   `hve-rules-gate`, das vor dem Schreiben einer Datei die passenden Rules lesen lässt
 - `squad-ps`: Hilfsbefehl, der die Squad-PowerShell-Skripte startet
+- Alle 13 Packs (`aks`, `aws`, `power-platform`, `fabric`, `foundry` usw.) als Profil-Ergänzung
 
 ## Optional
 
@@ -54,9 +55,19 @@ z. B. `Füge dem Login-Formular Eingabevalidierung hinzu, mit Tests` oder mit
 - MCP-Server namens `github`, `ado` und `microsoft-docs` für Agenten, die GitHub,
   Azure DevOps oder Microsoft Learn direkt abfragen.
 
+## Packs
+
+Die Rollen der Packs sind enthalten. Zusätzliche Skills und extern gepflegte Agenten
+installiert der Coordinator nach Rückfrage:
+
+- **Pack-Skills** mit der APM-CLI (`pip install apm-cli`) nach `.claude/skills/`. Gab es den
+  Ordner beim Sitzungsstart schon, sind sie sofort nutzbar, sonst nach einem Neustart.
+- **Externe Agenten** (AWS, QA, GitHub Actions Expert, Power Platform, M365) aus
+  `github/awesome-copilot` nach `.claude/agents/`, umgebaut für Claude Code. Danach
+  `claude --continue`, weil Claude Code Agenten nur beim Start lädt.
+
 ## Nicht enthalten
 
-Packs, extern installierte Rollen (QA, GitHub Actions Expert, AWS),
 `routing=ranked|economy|manual`, `cost-ceiling`, Federation, Connectoren, Watch Mode,
 Squad Studio, exakte Verbrauchsdaten (der Ledger nutzt Schätzwerte, weil Claude Code
 keine Copilot-Sitzungsprotokolle schreibt). Rules werden nicht eingeblendet wie in

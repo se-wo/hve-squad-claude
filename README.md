@@ -2,7 +2,7 @@
 
 > **English summary:** Unofficial conversion of the GitHub Copilot plugin
 > [microsoft/hve-squad](https://github.com/microsoft/hve-squad) into a Claude Code plugin
-> (all eleven profiles, no packs). Install with `/plugin marketplace add se-wo/hve-squad-claude` and
+> (all eleven profiles and all thirteen packs; pack skills install with APM). Install with `/plugin marketplace add se-wo/hve-squad-claude` and
 > `/plugin install hve-squad@hve-squad-claude`; needs PowerShell 7.4+. Not affiliated with
 > Microsoft or Anthropic. Documentation below is in German.
 
@@ -21,8 +21,9 @@ Enthalten sind alle elf Profile von HVE Squad mit allen Rollen, die sie besetzen
 | `full` | alle 27 Fachrollen |
 
 Dazu kommen alle 89 Agenten und 105 Skills des Copilot-Plugins (darunter die von HVE Core,
-z. B. RPI, Code Review, Security Planner, PRD Builder). **Packs** wie `aks` oder
-`power-platform` sind nicht enthalten.
+z. B. RPI, Code Review, Security Planner, PRD Builder). Alle 13 **Packs** (`aks`,
+`power-platform`, `aws`, `fabric` usw.) lassen sich wählen; ihre Zusatz-Skills und die extern
+gepflegten Agenten werden bei Bedarf nachinstalliert (siehe [Packs](#packs)).
 
 Inoffiziell, nicht von Microsoft oder Anthropic. Upstream-Lizenzen und -Hinweise werden
 mitkopiert; siehe `NOTICE.md`.
@@ -39,6 +40,7 @@ mitkopiert; siehe `NOTICE.md`.
 | `adapter/make-icon.py`, `adapter/icon.png` | Plugin-Icon und das Skript, das es zeichnet |
 | `adapter/hooks/hve-rules-gate.sh` | eigener Hook, der vor dem Ändern einer Datei die passenden Rules lesen lässt |
 | `adapter/hooks/claude-adapter.sh` | übersetzt Ein- und Ausgabe der Upstream-Hooks; verwirft „allow“, damit normale Rückfragen erhalten bleiben |
+| `adapter/scripts/Install-SquadClaudeAgent.ps1` | installiert einen extern gepflegten Agenten (AWS, QA, GitHub Actions Expert usw.) und baut ihn für Claude Code um |
 | `adapter/bin/squad-ps` | startet die Squad-PowerShell-Skripte aus dem installierten Plugin |
 | `adapter/plugin-README.md` | README im Plugin |
 | `tests/smoke.sh` | Offline-Test der Skriptschicht und der Hooks, ohne Modellaufrufe |
@@ -134,6 +136,10 @@ schlägt fehl, wenn `dist/` nicht zum Build passt. Nutzer holen das Update mit
    Deploy, Merge, `rm -rf` usw.), `state-write-guard` (verweigert das Überschreiben von
    `decisions.md` und History-Dateien), `session-start-check`.
 8. **Eigener Hook `hve-rules-gate`** für die Rules, siehe nächster Abschnitt.
+9. **Packs:** In den Roster-Katalogen wird `apm install … --target copilot` zu
+   `--target claude`; externe Agenten werden über `Install-SquadClaudeAgent.ps1` installiert.
+   `Install-SquadPackResources.ps1` ruft APM mit `--target claude` auf, und die Skill-Suche
+   (`SquadAgentDiscovery.ps1`) kennt zusätzlich `.claude/skills` und `~/.claude/skills`.
 
 ## Wie die Rules wirken
 
@@ -158,6 +164,32 @@ Hook nicht; das tut Copilot im Terminal auch nicht.
 Kosten: Für `.copilot-tracking/**/*.md` gelten fünf Rules mit zusammen gut 40 KB, also
 etwa 11.000 Token pro Agent, der dort schreibt. Copilot lädt dieselben Rules.
 
+## Packs
+
+Ein Pack ergänzt das Team um Fachrollen, etwa `aks` um AKS-Architekt und -Operator. Die Rollen
+liefert das Plugin mit. Dazu gehören zwei Arten von Ressourcen, die erst bei Bedarf
+installiert werden:
+
+| Ressource | Herkunft | Installation | Danach |
+| --- | --- | --- | --- |
+| Pack-Skills (103) | MIT-lizenzierte Skills aus GitHub-Repos, auf einen Commit gepinnt | Der Coordinator fragt; dann `apm install <repo>/<pfad>#<sha> --target claude` nach `.claude/skills/<name>/` | ohne Neustart nutzbar, wenn `.claude/skills` beim Sitzungsstart schon existierte, sonst nach Neustart |
+| Externe Agenten (10) | `github/awesome-copilot`, MIT, auf einen Commit gepinnt | Der Coordinator fragt; dann `squad-ps Install-SquadClaudeAgent.ps1 <quelle> -Confirmed` nach `.claude/agents/` | erst nach Neustart (`claude --continue`), Claude Code lädt Agenten nur beim Start |
+
+Externe Agenten sind die AWS-Rollen des Packs `aws` (dessen Architekt und Diagnose-Rolle
+gibt es nur so), `qa-subagent`, `github-actions-expert`, zwei Power-Platform- und zwei
+M365-Agenten. Das Skript lädt nur Quellen, die im Roster-Katalog stehen, und überschreibt
+keine fremde Datei. Es setzt `name` auf den Dateinamen, übersetzt Werkzeuge und Modell wie
+beim Build und hängt einen kurzen Host-Hinweis an. Was sich nicht übersetzen lässt (z. B.
+`github/*` beim GitHub Actions Expert), entfällt und steht im Beleg unter `droppedTools`.
+
+Voraussetzung für Pack-Skills ist die APM-CLI (`pip install apm-cli`, getestet mit 0.41.0).
+
+Geprüft: Pack `aks` echt installiert, 6 von 7 Skills landen in `.claude/skills` und gelten
+danach als installiert. Der siebte, `microsoft/azure-skills/skills/azure-kubernetes`, scheitert
+an APM selbst, weil er zusammen mit seinen Unterordner-Skills deklariert ist; das passiert mit
+`--target copilot` genauso. Alle zehn externen Agenten installiert und umgebaut; die beiden
+AWS-Agenten mit Haiku live gestartet, beide antworten und nutzen Claude-Werkzeuge.
+
 ## Live-Läufe
 
 Mit `claude -p`, Sonnet und vorher angelegtem Squad, je in einem kleinen Testrepo:
@@ -174,7 +206,11 @@ Planner hat er deshalb nicht beauftragt, obwohl er im Team steht. Ein Assessment
 
 ## Grenzen dieser Version
 
-- Keine Packs und keine extern installierten Rollen (`qa-engineer`, `release-engineer`, AWS).
+- Pack-Ressourcen brauchen die APM-CLI. Nach dem Installieren externer Agenten ist ein
+  Neustart nötig (`claude --continue`). Ein Pack-Skill (`azure-kubernetes` im Pack `aks`)
+  lässt sich wegen einer APM-Einschränkung nicht installieren.
+- Pack-Läufe mit dem ganzen Squad sind noch nicht live getestet, nur Installation, `init`,
+  Dispatch-Plan und der Start der umgebauten AWS-Agenten.
 - Rules werden über den Hook durchgesetzt, nicht eingeblendet: Ein Agent schreibt eine
   passende Datei erst, nachdem er die Rules gelesen hat. Bash-Schreibzugriffe prüft der Hook nicht.
 - Kein Modellrouting (`ranked`/`economy`/`manual`), kein Kostendeckel, keine Federation,

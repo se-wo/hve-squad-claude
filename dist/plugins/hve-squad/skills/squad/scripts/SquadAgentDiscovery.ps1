@@ -131,7 +131,7 @@ function Get-SquadSkillFile {
         $artifactRoot = [IO.Path]::GetFullPath((Join-Path $ScriptRoot '../../..'))
         $paths = @()
         if ($RepoRoot) {
-            $paths += @('.agents/skills', '.github/skills', '.copilot/skills') |
+            $paths += @('.claude/skills', '.agents/skills', '.github/skills', '.copilot/skills') |
                 ForEach-Object { Join-Path $RepoRoot $_ }
         }
         $copilotHome = if ($env:COPILOT_HOME) {
@@ -140,7 +140,9 @@ function Get-SquadSkillFile {
         else {
             Join-Path ([Environment]::GetFolderPath('UserProfile')) '.copilot'
         }
+        $claudeHome = if ($env:CLAUDE_CONFIG_DIR) { [IO.Path]::GetFullPath($env:CLAUDE_CONFIG_DIR) } else { Join-Path ([Environment]::GetFolderPath('UserProfile')) '.claude' }
         $paths += @(
+            (Join-Path $claudeHome 'skills'),
             (Join-Path $copilotHome 'skills'),
             (Join-Path $artifactRoot 'skills'),
             (Join-Path (Split-Path -Parent $artifactRoot) 'skills'),

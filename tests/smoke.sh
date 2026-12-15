@@ -155,5 +155,51 @@ check "rules gate: file without rules emits nothing" "[ -z \"\$out\" ]"
 out="$(ev PreToolUse a5 Write "$work/elsewhere/helper.py" | bash "$gate")"
 check "rules gate: file outside the project emits nothing" "[ -z \"\$out\" ]"
 
+# 7. Packs: every pack role resolves except the two AWS roles, which come
+# from external agents; the agent installer converts a registered agent for
+# Claude Code; installed pack skills count as present
+allpacks=power-platform,m365-copilot,aws,foundry,fabric,dotnet,aks,azure-functions,azure-cloud,ai-infra,cloud-native,azure-migrate,sovereign-cloud
+pk="$work/packs"; mkdir -p "$pk" && ( cd "$pk" && git init -q )
+c="$(squad-ps Get-SquadInitContext.ps1 -RepoRoot "$pk" -Profile default -Pack "$allpacks")"
+check "packs: all thirteen packs resolve" "[ \"\$(printf '%s' \"\$c\" | jq '.packs | length')\" = 13 ]"
+check "packs: only aws-architect and aws-diagnose are missing before install" \
+  "[ \"\$(printf '%s' \"\$c\" | jq -r '[.members[] | select(.available | not) | .role[0]] | sort | join(\",\")')\" = aws-architect,aws-diagnose ]"
+check "packs: every resource installs with --target claude or the agent installer" \
+  "printf '%s' \"\$c\" | jq -e 'all(.packResources[]; .installOrEntry | test(\"--target claude$|^squad-ps Install-SquadClaudeAgent\\\\.ps1 \"))' >/dev/null"
+check "packs: no copilot target left in the squad skill" "! grep -rq --include='*.md' -- '--target copilot' \"$plugin/skills/squad\""
+mkdir -p "$pk/.claude/skills/aks-known-issues" && printf -- '---\nname: aks-known-issues\ndescription: fixture\n---\n' > "$pk/.claude/skills/aks-known-issues/SKILL.md"
+c="$(squad-ps Get-SquadInitContext.ps1 -RepoRoot "$pk" -Profile default -Pack aks)"
+check "packs: a skill in .claude/skills counts as installed" \
+  "printf '%s' \"\$c\" | jq -e '[.packResources[] | select(.resource == \"aks-known-issues\")][0].installedOnDisk' >/dev/null"
+
+cat > "$work/aws.agent.md" <<'EOF'
+---
+name: 'AWS Incident Triage'
+description: 'Fixture for the agent installer.'
+model: 'Claude Sonnet 4.6'
+tools: ['codebase', 'edit', 'ask_user', 'github/search_code', 'vscode/openSimpleBrowser']
+---
+
+# AWS Incident Triage
+EOF
+src=github/awesome-copilot/agents/aws-incident-triage.agent.md#dc0083dbe22133bfa7ce3500dee85e187e0cd47a
+if squad-ps Install-SquadClaudeAgent.ps1 "$src" -RepoRoot "$pk" -ContentPath "$work/aws.agent.md" > "$work/agent.out" 2>&1; then
+  bad "agent installer: refuses without -Confirmed"; else ok "agent installer: refuses without -Confirmed"; fi
+if squad-ps Install-SquadClaudeAgent.ps1 "github/awesome-copilot/agents/unknown.agent.md#dc0083dbe22133bfa7ce3500dee85e187e0cd47a" \
+     -RepoRoot "$pk" -Confirmed -ContentPath "$work/aws.agent.md" > "$work/agent.out" 2>&1; then
+  bad "agent installer: refuses an unregistered source"; else ok "agent installer: refuses an unregistered source"; fi
+rc="$(squad-ps Install-SquadClaudeAgent.ps1 "$src" -RepoRoot "$pk" -Confirmed -ContentPath "$work/aws.agent.md")"
+af="$pk/.claude/agents/aws-incident-triage.agent.md"
+front="$(awk 'NR==1{next} /^---$/{exit} {print}' "$af")"
+check "agent installer: receipt asks for a restart" "printf '%s' \"\$rc\" | jq -e '.restartRequired == true and .agentType == \"aws-incident-triage\"' >/dev/null"
+check "agent installer: name is the file stem, display name kept" \
+  "printf '%s\n' \"\$front\" | grep -qx 'name: aws-incident-triage' && printf '%s\n' \"\$front\" | grep -q '^squad-name: .*AWS Incident Triage'"
+check "agent installer: model mapped to sonnet" "printf '%s\n' \"\$front\" | grep -qx 'model: sonnet'"
+check "agent installer: tools mapped to Claude Code" \
+  "printf '%s' \"\$rc\" | jq -e '(.tools | index(\"Read\") and index(\"Edit\") and index(\"AskUserQuestion\") and index(\"mcp__github__search_code\")) and (.droppedTools == [\"vscode/openSimpleBrowser\"])' >/dev/null"
+c="$(squad-ps Get-SquadInitContext.ps1 -RepoRoot "$pk" -Profile default -Pack aws)"
+check "agent installer: aws-diagnose available after install" \
+  "printf '%s' \"\$c\" | jq -e '[.members[] | select(.role[0] == \"aws-diagnose\")][0].available' >/dev/null"
+
 echo "----"; echo "passed $pass, failed $fail"
 [ "$fail" -eq 0 ]

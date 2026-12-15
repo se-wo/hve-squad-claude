@@ -61,8 +61,12 @@ third-party/:
 * SquadCoordinator.psm1, Write-SquadHandoff.ps1 and Resolve-SquadModelRoute.ps1
   read squad-name/squad-model; three hook scripts wrapped by
   hooks/claude-adapter.sh; bin/squad-ps added.
-* Not included: packs and their external resources, the externally installed
-  cast (QA, GitHub Actions Expert, AWS agents), Copilot-only extensions.
+* Packs: install commands in the roster catalogs target Claude Code
+  (apm install ... --target claude); external agents are fetched, pinned by
+  commit, from their source repository and converted for Claude Code by
+  skills/squad/scripts/Install-SquadClaudeAgent.ps1 when a user installs them.
+  They are not bundled.
+* Not included: Copilot-only extensions.
 
 Built from microsoft/hve-squad v0.23.1 (commit e42d4800cffea68d8c8dde365dbe8557fbc15b97)
 and microsoft/hve-core commit 35cda9b22393efe80333de26155ae32bba919536.

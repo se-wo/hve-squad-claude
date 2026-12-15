@@ -2,6 +2,37 @@
 
 Versions follow `<upstream version>-claude.<port revision>`.
 
+## [0.23.1-claude.4] - 2026-12-15
+
+### Added
+
+- Packs: all thirteen packs can be added to a squad. Their roles ship with the
+  plugin; their resources are installed on request.
+- Pack skills install with APM for Claude Code: the roster catalogs and
+  `Install-SquadPackResources.ps1` use `apm install ... --target claude`, which
+  writes to `.claude/skills/`.
+- `Install-SquadClaudeAgent.ps1` (run through `squad-ps`): installs one of the
+  ten externally maintained agents from `github/awesome-copilot`, pinned by
+  commit, into `.claude/agents/`. It accepts only sources registered in a
+  roster catalog, needs `-Confirmed`, and converts the Copilot frontmatter
+  (name, model, tools) for Claude Code. This makes the AWS architect and
+  diagnose roles of the `aws` pack available.
+- Skill discovery also looks in `.claude/skills` and `~/.claude/skills`
+  (`CLAUDE_CONFIG_DIR` respected), so installed pack skills count as present.
+- Smoke test covers the agent installer, pack initialization and installed
+  pack skills.
+
+### Changed
+
+- Coordinator host notes describe packs, APM, the agent installer and when a
+  restart is needed.
+
+### Known limitations
+
+- `microsoft/azure-skills/skills/azure-kubernetes` (pack `aks`) fails to
+  install because APM refuses a skill declared together with its
+  subdirectory skills. This happens with `--target copilot` as well.
+
 ## [0.23.1-claude.3] - 2026-12-15
 
 ### Added

@@ -334,6 +334,22 @@ foreach ($n in $skillDirs.Keys) {
     }
 }
 Remove-Item (Join-Path $plugin 'skills/squad/extensions') -Recurse -Force -ErrorAction SilentlyContinue
+# Packs and external cast: install for Claude Code instead of Copilot. Pack skills
+# go through APM with --target claude (.claude/skills); external agents through
+# the port's Install-SquadClaudeAgent.ps1, which also converts their frontmatter.
+$script:externalAgentRefs = 0; $script:claudeTargetRefs = 0
+Get-ChildItem (Join-Path $plugin 'skills/squad') -Recurse -File -Filter '*.md' | ForEach-Object {
+    $text = [IO.File]::ReadAllText($_.FullName)
+    $new = [regex]::Replace($text, 'apm install (?<src>[^\s`]+\.agent\.md#[0-9a-f]{40}) --target copilot', {
+            param($mm) $script:externalAgentRefs++; "squad-ps Install-SquadClaudeAgent.ps1 $($mm.Groups['src'].Value)" })
+    $script:claudeTargetRefs += ([regex]::Matches($new, '--target copilot')).Count
+    $new = $new.Replace('--target copilot', '--target claude')
+    if ($new -cne $text) { Write-Utf8 $_.FullName $new }
+}
+if ($script:externalAgentRefs -lt 10 -or $script:claudeTargetRefs -lt 100) {
+    throw "Pack rewrite found $($script:externalAgentRefs) external agent and $($script:claudeTargetRefs) APM commands; upstream changed."
+}
+Copy-Item (Join-Path $adapter 'scripts/Install-SquadClaudeAgent.ps1') (Join-Path $plugin 'skills/squad/scripts')
 # The squad skill is also invoked straight from the main session (/hve-squad:squad),
 # which has no agent charter and therefore none of the agents' host notes.
 $squadSkill = Join-Path $plugin 'skills/squad/SKILL.md'
@@ -409,6 +425,21 @@ Edit-Exact 'Write-SquadHandoff.ps1' $loopName $loopNameNew
 Edit-Exact 'Write-SquadHandoff.ps1' `
     '$lines[$i] -match ''^model:\s*(.+?)\s*$'') { $modelText = $Matches[1] }' `
     '$lines[$i] -match ''^(squad-)?model:\s*(.+?)\s*$'') { if ($Matches[1] -or -not $modelText) { $modelText = $Matches[2] } }'
+# Pack skills: install with APM for Claude Code and find them in Claude's skill folders.
+Edit-Exact 'Install-SquadPackResources.ps1' `
+    '(?: --target copilot)?(?=`|;|$)' '(?: --target (?:copilot|claude))?(?=`|;|$)'
+Edit-Exact 'Install-SquadPackResources.ps1' `
+    "arguments = @('install', `$apm.Groups['source'].Value, '--target', 'copilot')" `
+    "arguments = @('install', `$apm.Groups['source'].Value, '--target', 'claude')"
+Edit-Exact 'Install-SquadPackResources.ps1' `
+    'display = "apm install $($apm.Groups[''source''].Value) --target copilot"' `
+    'display = "apm install $($apm.Groups[''source''].Value) --target claude"'
+Edit-Exact 'SquadAgentDiscovery.ps1' `
+    "`$paths += @('.agents/skills', '.github/skills', '.copilot/skills')" `
+    "`$paths += @('.claude/skills', '.agents/skills', '.github/skills', '.copilot/skills')"
+Edit-Exact 'SquadAgentDiscovery.ps1' `
+    "        `$paths += @(`n            (Join-Path `$copilotHome 'skills')," `
+    "        `$claudeHome = if (`$env:CLAUDE_CONFIG_DIR) { [IO.Path]::GetFullPath(`$env:CLAUDE_CONFIG_DIR) } else { Join-Path ([Environment]::GetFolderPath('UserProfile')) '.claude' }`n        `$paths += @(`n            (Join-Path `$claudeHome 'skills'),`n            (Join-Path `$copilotHome 'skills'),"
 Edit-Exact 'Resolve-SquadModelRoute.ps1' $loopName $loopNameNew
 Edit-Exact 'Resolve-SquadModelRoute.ps1' `
     '$lines[$i] -match ''^model:\s*(.+?)\s*$'') { $model = (($Matches[1]' `
@@ -460,7 +491,7 @@ $licenseExpr = (@('MIT') + @($spdx)) -join ' AND '
 $manifest = [ordered]@{
     name        = 'hve-squad'
     version     = $version
-    description = 'Unofficial Claude Code port of HVE Squad (microsoft/hve-squad): a coordinator that casts a squad from eleven profiles (default, full, security, design, accessibility, architecture, azure, modernization, compliance, operations, product), gated Research-Plan-Implement-Review, and squad state under .copilot-tracking/squad/. Packs are not included.'
+    description = 'Unofficial Claude Code port of HVE Squad (microsoft/hve-squad): a coordinator that casts a squad from eleven profiles (default, full, security, design, accessibility, architecture, azure, modernization, compliance, operations, product), gated Research-Plan-Implement-Review, and squad state under .copilot-tracking/squad/. All thirteen packs; their skills install with APM (--target claude), external agents are converted for Claude Code on install.'
     author      = [ordered]@{ name = $publisher }
     homepage    = if ($port.repository) { "$($port.repository)" } else { 'https://github.com/microsoft/hve-squad' }
     license     = $licenseExpr
@@ -471,7 +502,7 @@ Write-Utf8 (Join-Path $plugin '.claude-plugin/plugin.json') (($manifest | Conver
 $market = [ordered]@{
     name    = $MarketplaceName
     owner   = [ordered]@{ name = $publisher }
-    description = 'Unofficial Claude Code conversion of HVE Squad (microsoft/hve-squad): all eleven profiles, no packs.'
+    description = 'Unofficial Claude Code conversion of HVE Squad (microsoft/hve-squad): all eleven profiles and thirteen packs.'
     plugins = @([ordered]@{
             name        = 'hve-squad'
             source      = "./$pluginSource"
@@ -526,8 +557,12 @@ $($licenseRows -join "`n")
 * SquadCoordinator.psm1, Write-SquadHandoff.ps1 and Resolve-SquadModelRoute.ps1
   read squad-name/squad-model; three hook scripts wrapped by
   hooks/claude-adapter.sh; bin/squad-ps added.
-* Not included: packs and their external resources, the externally installed
-  cast (QA, GitHub Actions Expert, AWS agents), Copilot-only extensions.
+* Packs: install commands in the roster catalogs target Claude Code
+  (apm install ... --target claude); external agents are fetched, pinned by
+  commit, from their source repository and converted for Claude Code by
+  skills/squad/scripts/Install-SquadClaudeAgent.ps1 when a user installs them.
+  They are not bundled.
+* Not included: Copilot-only extensions.
 
 $provenance
 "@

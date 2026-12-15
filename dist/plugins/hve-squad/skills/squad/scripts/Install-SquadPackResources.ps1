@@ -27,12 +27,12 @@ Import-Module (Join-Path $PSScriptRoot 'SquadCoordinator.psm1') -Force
 
 function ConvertTo-SquadPackInstallSteps {
     param([Parameter(Mandatory)][string]$InstallOrEntry)
-    $apm = [regex]::Match($InstallOrEntry, '(?:^|`)apm install (?<source>[^\s`]+)(?: --target copilot)?(?=`|;|$)')
+    $apm = [regex]::Match($InstallOrEntry, '(?:^|`)apm install (?<source>[^\s`]+)(?: --target (?:copilot|claude))?(?=`|;|$)')
     if ($apm.Success) {
         return ,([pscustomobject]@{
                 executable = 'apm'
-                arguments = @('install', $apm.Groups['source'].Value, '--target', 'copilot')
-                display = "apm install $($apm.Groups['source'].Value) --target copilot"
+                arguments = @('install', $apm.Groups['source'].Value, '--target', 'claude')
+                display = "apm install $($apm.Groups['source'].Value) --target claude"
             })
     }
     $marketplace = [regex]::Match($InstallOrEntry, '(?:^|`)copilot plugin marketplace add (?<source>[^\s`]+)(?=`|,|$)')

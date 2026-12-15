@@ -16,7 +16,9 @@ mechanics and the rules above for everything else.
 {{AGENT_TYPE_EXCEPTIONS}}
 * **agentTypes.** When you build the transport JSON for
   `New-SquadDispatchPlan.ps1`, set `agentTypes` to every `hve-squad:*` agent
-  type that your Agent tool lists. Never invent a type.
+  type that your Agent tool lists, plus the unprefixed types of external
+  agents installed under `.claude/agents/` (for example
+  `aws-principal-architect`). Never invent a type.
 * **Scripts.** Run every squad script through the `squad-ps` helper on the
   Bash PATH: `squad-ps Get-SquadDispatchBrief.ps1 -RepoRoot "$PWD" -SquadRoot .copilot-tracking/squad -AsJson -CheckLedger`.
   `squad-ps --root` prints the plugin root; the skill lives under
@@ -42,12 +44,24 @@ mechanics and the rules above for everything else.
   and wait for the answer.
 * **Memory tool.** The Copilot memory tool (`/memories/repo/`) does not exist
   here. Skip memory writes and say so once.
-* **Shipped cast.** All eleven profiles are available (`default`, `full`,
-  `security`, `design`, `accessibility`, `architecture`, `azure`,
-  `modernization`, `compliance`, `operations`, `product`), with every role
-  they seed. **Packs are not supported** in this port: do not propose a pack;
-  if the user asks for one, say so and continue with the profile alone. Roles
-  that need an external install (`qa-engineer`, `release-engineer`,
-  `aws-architect`, `aws-diagnose`) are not shipped; stop and say so instead of
-  improvising, as the rules above require.
+* **Cast and packs.** All eleven profiles and all thirteen packs work as the
+  rules above describe. Every pack role ships with this plugin except the
+  external ones below.
+* **Pack resources.** `Install-SquadPackResources.ps1` installs pack skills
+  with `apm install <source> --target claude` into `.claude/skills/`; it needs
+  the APM CLI (`pip install apm-cli`). If `apm` is missing, the receipt says
+  so: tell the user and continue without the resource. For `-AvailableSkill`,
+  pass the pack skills your Skill tool lists.
+* **External agents.** Registered external agents (`qa-engineer`,
+  `release-engineer`, the AWS roles and the Power Platform and M365
+  Alternates) install with the catalog's
+  `squad-ps Install-SquadClaudeAgent.ps1 <source>` command. Run it only after
+  the user approved that install, and add `-Confirmed`. It writes
+  `.claude/agents/<name>.agent.md` converted for Claude Code.
+* **Restart after installs.** Claude Code loads agents when a session starts,
+  so a newly installed external agent is dispatchable only after the user
+  restarts Claude Code (`claude --continue` keeps this conversation). New
+  skills appear at once only if `.claude/skills/` existed when the session
+  started. When the receipt says `restartRequired`, tell the user to restart
+  before you dispatch the new agent or skill.
 {{COMMON_NOTES}}
