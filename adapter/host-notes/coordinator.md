@@ -36,9 +36,20 @@ mechanics and the rules above for everything else.
   never write it into handoff or history payloads. Because this port never
   passes a model, leave `passedModel` out of every consumption record and
   record the model as `unknown` with `model_source` `unresolved`.
-* **Usage records.** Claude Code writes no Copilot session logs. Exact native
-  usage is therefore unavailable; the ledger keeps its visible estimate
-  fallback. Do not treat that as a failure.
+* **Usage records.** Claude Code writes no Copilot session logs. Run the
+  ledger and usage scripts as the squad procedure says (including
+  `-SessionLog auto`); they find no native records and keep their visible
+  estimate fallback. Do not treat that as a failure. The ledger's
+  `Est. Cost` and `Est. Credits` come from Copilot rate tables: never report
+  them as what the run cost. Real cost and tokens come from Claude Code's own
+  OpenTelemetry export, which the user turns on and points at a backend of
+  their choice (`CLAUDE_CODE_ENABLE_TELEMETRY=1`). Its
+  `claude_code.cost.usage` and `claude_code.token.usage` metrics carry
+  `plugin.name`, `agent.name` per subagent (real names need
+  `OTEL_LOG_TOOL_DETAILS=1`) and any tags the user set at launch in
+  `OTEL_RESOURCE_ATTRIBUTES`. When the user asks what a run cost, point them
+  there or to `/cost`. Never set, change or suggest writing telemetry
+  variables into the repository.
 * **Questions.** Put confirmation and clarification questions to the user with
   the AskUserQuestion tool where it is available, one decision per question,
   and wait for the answer.

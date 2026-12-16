@@ -95,11 +95,18 @@ Squad-Agenten arbeiten nicht mit deinen Anmeldungen, sondern mit Verbindungsbind
 
 `HVE_SQUAD_CONNECTION_GATE=off` schaltet das ab. Deine eigene Sitzung ist nie betroffen.
 
+## Kosten
+
+Kosten pro Agent liefert Claude Code selbst über OpenTelemetry, wenn du es einschaltest
+(`CLAUDE_CODE_ENABLE_TELEMETRY=1`, Ziel frei wählbar; `OTEL_LOG_TOOL_DETAILS=1` für echte
+Agentennamen in `agent.name`). Profil oder Pack eines Laufs taggst du beim Start mit
+`OTEL_RESOURCE_ATTRIBUTES`. Das Plugin setzt keine Telemetrie-Variablen. Die Kostenspalten im
+Squad-Ledger sind Schätzungen nach Copilot-Preisen, keine Kosten.
+
 ## Nicht enthalten
 
 `routing=ranked|economy|manual`, `cost-ceiling`, Federation, Connectoren, Watch Mode,
-Squad Studio, exakte Verbrauchsdaten (der Ledger nutzt Schätzwerte, weil Claude Code
-keine Copilot-Sitzungsprotokolle schreibt). Rules werden nicht eingeblendet wie in
+Squad Studio. Rules werden nicht eingeblendet wie in
 Copilot: Der Hook weist eine Änderung ab, bis der Agent die passenden Rules gelesen hat.
 
 Lizenzen: überwiegend MIT; 28 Skills stehen ganz oder teilweise unter CC BY, CC BY-SA,

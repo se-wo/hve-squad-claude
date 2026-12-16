@@ -2,7 +2,7 @@
 
 Versions follow `<upstream version>-claude.<port revision>`.
 
-## [0.23.1-claude.9] - 2026-12-16
+## [0.23.1-claude.10] - 2026-12-16
 
 ### Added
 
@@ -30,6 +30,27 @@ Versions follow `<upstream version>-claude.<port revision>`.
 - Cloud bindings are upstream `generic-mcp` bindings (`serverId` = cloud id), so
   `connections.json` keeps the upstream schema and stays valid for HVE Squad in
   GitHub Copilot. No upstream file is patched for this.
+
+## [0.23.1-claude.9] - 2026-12-16
+
+### Changed
+
+- Cost now comes from Claude Code's own OpenTelemetry export instead of the
+  ledger's Copilot estimates. Host notes keep the ledger and usage scripts
+  running as documented (they find no Copilot session logs and fall back to
+  estimates, which is not a failure) but tell every agent never to report the
+  estimated cost or credits as the run's cost. The coordinator points users
+  to `claude_code.cost.usage` by `agent.name`, launch tags in
+  `OTEL_RESOURCE_ATTRIBUTES`, or `/cost`. Telemetry stays opt-in: the plugin
+  sets no telemetry variables.
+
+### Added
+
+- README section "Kosten und Telemetrie": opt-in setup, per-agent names with
+  `OTEL_LOG_TOOL_DETAILS=1`, per-run profile and pack tags, and why tags
+  cannot differ per subagent, the attributes every series carries, and a live
+  check against VictoriaMetrics (subagent cost under
+  `agent.name=hve-squad:rpi-researcher`, sums equal to the CLI's cost).
 
 ## [0.23.1-claude.8] - 2026-12-16
 

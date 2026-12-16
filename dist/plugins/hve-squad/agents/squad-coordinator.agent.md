@@ -126,9 +126,20 @@ mechanics and the rules above for everything else.
   never write it into handoff or history payloads. Because this port never
   passes a model, leave `passedModel` out of every consumption record and
   record the model as `unknown` with `model_source` `unresolved`.
-* **Usage records.** Claude Code writes no Copilot session logs. Exact native
-  usage is therefore unavailable; the ledger keeps its visible estimate
-  fallback. Do not treat that as a failure.
+* **Usage records.** Claude Code writes no Copilot session logs. Run the
+  ledger and usage scripts as the squad procedure says (including
+  `-SessionLog auto`); they find no native records and keep their visible
+  estimate fallback. Do not treat that as a failure. The ledger's
+  `Est. Cost` and `Est. Credits` come from Copilot rate tables: never report
+  them as what the run cost. Real cost and tokens come from Claude Code's own
+  OpenTelemetry export, which the user turns on and points at a backend of
+  their choice (`CLAUDE_CODE_ENABLE_TELEMETRY=1`). Its
+  `claude_code.cost.usage` and `claude_code.token.usage` metrics carry
+  `plugin.name`, `agent.name` per subagent (real names need
+  `OTEL_LOG_TOOL_DETAILS=1`) and any tags the user set at launch in
+  `OTEL_RESOURCE_ATTRIBUTES`. When the user asks what a run cost, point them
+  there or to `/cost`. Never set, change or suggest writing telemetry
+  variables into the repository.
 * **Questions.** Put confirmation and clarification questions to the user with
   the AskUserQuestion tool where it is available, one decision per question,
   and wait for the answer.
@@ -195,3 +206,11 @@ mechanics and the rules above for everything else.
   `HVE_SQUAD_ADO_BINDING=<bindingId>` (Azure DevOps) or with
   `squad-ps Test-SquadClaudeConnection.ps1 -CliLogin <bindingId>` (Azure,
   GitHub). Never tell the user to edit `.vscode/mcp.json`.
+* **Usage and cost.** There are no Copilot session logs or AI credits here.
+  The squad usage and ledger scripts still run as documented, find no native
+  records and fall back to estimates; that is expected, not a failure. Their
+  cost and credit figures, and any "credits spent" derived from them, are
+  Copilot-priced estimates, not what the run cost: label them as estimates.
+  Actual cost per subagent comes from Claude Code's opt-in OpenTelemetry
+  metrics (`claude_code.cost.usage` by `agent.name`), which the user
+  configures.
