@@ -43,6 +43,7 @@ mitkopiert; siehe `NOTICE.md`.
 | `adapter/bin/hve-mcp-host` | startet den Azure-DevOps-MCP-Server des Plugins über den abgeschirmten Upstream-Starter; ohne Bindung ein Server ohne Werkzeuge |
 | `adapter/scripts/Test-SquadClaudeConnection.ps1` | Prüflogik des Verbindungs-Hooks; mit `-CliLogin <bindingId>` zeigt es, wo und wie man sich für eine Bindung anmeldet |
 | `adapter/hooks/hve-rules-gate.sh` | eigener Hook, der vor dem Ändern einer Datei die passenden Rules lesen lässt |
+| `adapter/hooks/hve-turn-guard.sh` | eigener Hook, der Handoffs aus einer Payload-Datei verlangt und den Abschlussnachweis (`Test-SquadTurnCompletion`) einfordert |
 | `adapter/hooks/claude-adapter.sh` | übersetzt Ein- und Ausgabe der Upstream-Hooks; verwirft „allow“, damit normale Rückfragen erhalten bleiben |
 | `adapter/scripts/Install-SquadClaudeAgent.ps1` | installiert einen extern gepflegten Agenten (AWS, QA, GitHub Actions Expert usw.) und baut ihn für Claude Code um |
 | `adapter/bin/squad-ps` | startet die Squad-PowerShell-Skripte aus dem installierten Plugin |
@@ -151,6 +152,11 @@ schlägt fehl, wenn `dist/` nicht zum Build passt. Nutzer holen das Update mit
     `mcp__plugin_hve-squad_ado__*` auf. Zwei Patches: `@azure-devops/mcp` ist auf 2.8.1
     gepinnt, und der Starter übergibt dem Server das Token der Bindung. Dazu kommt der Hook
     `hve-connection-gate` (siehe [Verbindungen und Rechte](#verbindungen-und-rechte)).
+11. **Abschlussnachweis:** Der Koordinator soll nach jedem Handoff `Test-SquadTurnCompletion`
+    aufrufen. Der Hook `hve-turn-guard` weist Handoffs ohne `-PayloadPath` ab (die Kurzform
+    hinterlässt keine Nachweisdatei), nennt nach jedem Handoff den fälligen Prüfbefehl und
+    hält den Agenten bis zu zweimal vom Beenden ab, solange ein Zug ungeprüft ist. Der
+    Nachweis prüft nur den aktuellen Zug und lässt sich nicht nachholen.
 
 ## Wie die Rules wirken
 
@@ -273,10 +279,18 @@ Mit `claude -p`, Sonnet und vorher angelegtem Squad, je in einem kleinen Testrep
 | `product` | PRD für wiederkehrende Aufgaben | Researcher, Lead, PRD Builder, Functional Planner, Reviewer, dann Nacharbeit | PRD, Work Items, Review | 2,32 $ |
 | `default` (mit `hve-rules-gate`) | `slugify` mit Tests, gestartet über `/hve-squad:squad` | Researcher, Lead, Implementor, Reviewer | Rules von allen vier Agenten gelesen, drei Abweisungen; 47 Tests grün | 1,95 $ |
 | `security` | `auth.py` härten (MD5, Vergleich ohne konstante Zeit, Path Traversal) | Researcher, Lead, Implementor, Reviewer, Nacharbeit, zweites Review | scrypt mit PBKDF2-Fallback, `compare_digest`, Namens-Allowlist; 56 Tests grün | 3,56 $ |
+| `security` | Prüfung gegen die OWASP Top 10 ohne Codeänderung | Researcher, Lead, Security Planner, Reviewer | 16 Befunde, darunter alle 8 eingebauten Schwachstellen; Review „Pass-With-Findings“; Repo unverändert | 2,01 $ |
+| `default` (mit `hve-turn-guard`) | `subtract` mit Test, Modus `autopilot` | Researcher, Lead, Implementor, Reviewer | alle vier Handoffs aus Payload-Dateien, jeder Zug mit `Test-SquadTurnCompletion` nachgewiesen; Tests grün | 1,49 $ |
 
-Beim Security-Lauf hat der Lead den Auftrag als Implementierung geplant. Den Security
-Planner hat er deshalb nicht beauftragt, obwohl er im Team steht. Ein Assessment wie
-„Prüf das Repo gegen OWASP“ würde ihn ansprechen; das ist noch nicht live getestet.
+Beim ersten Security-Lauf hat der Lead den Auftrag als Implementierung geplant und den
+Security Planner nicht beauftragt. Das Assessment im zweiten Lauf hat ihn angesprochen.
+
+In diesem Assessment hat der Koordinator die Handoffs in der Kurzform geschrieben und den
+Abschlussnachweis übersprungen. Seit `0.23.1-claude.7` verhindert das `hve-turn-guard`.
+Nachgeholt wurde der Nachweis für den letzten Zug (Status `ok`); die drei Züge davor ließen
+sich nur von Hand prüfen, weil das Skript ausschließlich den aktuellen Zug annimmt. Der
+Lauf danach (`subtract`) hat jeden Zug selbst nachgewiesen; der Stop-Hook musste nicht
+eingreifen.
 
 ## Grenzen dieser Version
 

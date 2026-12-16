@@ -66,6 +66,10 @@ third-party/:
   the binding's own credential (Invoke-SquadProviderAdapter.ps1 patched);
   agents use it as mcp__plugin_hve-squad_ado__*. The hooks/hve-connection-gate.sh
   hook keeps squad agents on their bindings for MCP calls and az/azd/gh.
+* Turn completion: the hooks/hve-turn-guard.sh hook makes the coordinator
+  write each handoff from a payload file and prove it with
+  Test-SquadTurnCompletion.ps1 before it finishes (coordinator-runtime.md,
+  section 5).
 * Packs: install commands in the roster catalogs target Claude Code
   (apm install ... --target claude); external agents are fetched, pinned by
   commit, from their source repository and converted for Claude Code by

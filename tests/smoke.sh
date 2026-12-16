@@ -266,5 +266,28 @@ for m in $(jq -r '.mcpServers | keys[]' "$plugin/.mcp.json"); do
   check "docs: MCP server $m described in the plugin README" "grep -q \"MCP-Server \\\`$m\\\`\" \"$plugin/README.md\""
 done
 
+# 10. Turn guard: handoffs from a payload file, proof before finishing
+tg="$plugin/hooks/hve-turn-guard.sh"
+tgrepo="$work/tgrepo"; git init -q "$tgrepo"; mkdir -p "$tgrepo/sub"; tgrepo="$(cd "$tgrepo" && pwd -P)"
+tev(){ # event agent_id command [stdout]
+  jq -nc --arg e "$1" --arg a "$2" --arg c "$3" --arg o "${4:-}" --arg w "$tgrepo/sub" '{session_id:"smoke-turn",cwd:$w,hook_event_name:$e,tool_name:"Bash",tool_input:{command:$c},tool_response:{stdout:$o}} + (if $a == "" then {} else {agent_id:$a} end)' | bash "$tg"; }
+out="$(tev PreToolUse '' 'squad-ps Write-SquadHandoff.ps1 -SquadRoot .copilot-tracking/squad -RunId r -Agent "Squad Lead" -Request x -Deliverable d.md -Outcome o -Quiet')"
+check "turn guard: inline handoff denied" "[ \"\$(printf '%s' \"\$out\" | jq -r .hookSpecificOutput.permissionDecision)\" = deny ]"
+check "turn guard: handoff from a payload file allowed" "[ -z \"\$(tev PreToolUse '' 'squad-ps Write-SquadHandoff.ps1 -SquadRoot .copilot-tracking/squad -PayloadPath h/t3.json -Quiet')\" ]"
+check "turn guard: finishing without a handoff allowed" "[ -z \"\$(tev Stop '' '')\" ]"
+out="$(tev PostToolUse '' 'squad-ps Write-SquadHandoff.ps1 -SquadRoot .copilot-tracking/squad -PayloadPath h/t3.json -Quiet' '{"status":"written","turn":3}')"
+check "turn guard: after the handoff, a note names the proof command" \
+  "printf '%s' \"\$out\" | jq -e '.hookSpecificOutput.additionalContext | test(\"-ProofPath h/t3.json -ExpectedTurn 3\")' >/dev/null"
+check "turn guard: the note names the repository root, not the working folder" \
+  "printf '%s' \"\$out\" | jq -e --arg r \"-RepoRoot \$tgrepo -SquadRoot\" '.hookSpecificOutput.additionalContext | contains(\$r)' >/dev/null"
+out="$(tev Stop '' '')"
+check "turn guard: finishing with an unproven turn blocked" "[ \"\$(printf '%s' \"\$out\" | jq -r .decision)\" = block ]"
+check "turn guard: a subagent's state is its own" "[ -z \"\$(tev SubagentStop sub1 '')\" ]"
+tev PostToolUse '' 'squad-ps Test-SquadTurnCompletion.ps1 -RepoRoot . -SquadRoot .copilot-tracking/squad -ProofPath "h/t3.json" -ExpectedTurn 3' >/dev/null
+check "turn guard: proven turn lets the session finish" "[ -z \"\$(tev Stop '' '')\" ]"
+tev PostToolUse '' 'squad-ps Write-SquadHandoff.ps1 -SquadRoot r -PayloadPath h/t4.json -Quiet' '{"turn":4}' >/dev/null
+tev Stop '' '' >/dev/null; tev Stop '' '' >/dev/null
+check "turn guard: blocks at most twice" "[ -z \"\$(tev Stop '' '')\" ]"
+
 echo "----"; echo "passed $pass, failed $fail"
 [ "$fail" -eq 0 ]

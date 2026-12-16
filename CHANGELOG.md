@@ -2,6 +2,29 @@
 
 Versions follow `<upstream version>-claude.<port revision>`.
 
+## [0.23.1-claude.7] - 2026-12-16
+
+### Added
+
+- `hve-turn-guard` hook (PreToolUse and PostToolUse on `Bash`, `Stop`,
+  `SubagentStop`). It denies `Write-SquadHandoff.ps1` without `-PayloadPath`,
+  names the `Test-SquadTurnCompletion.ps1` command that each handoff owes, and
+  blocks finishing (at most twice) while a turn is unproven.
+- Smoke tests for the turn guard. The proof command it names carries the
+  repository root, taken from the hook's working folder.
+
+### Changed
+
+- Coordinator host notes require payload-file handoffs and the completion
+  proof right after each handoff.
+- README lists the security assessment live run and a default-profile run
+  in which every turn was proven.
+
+### Fixed
+
+- The coordinator could skip the completion proof by writing handoffs with
+  the inline `-Agent`/`-Request` parameters, which leave no proof file.
+
 ## [0.23.1-claude.6] - 2026-12-16
 
 ### Changed

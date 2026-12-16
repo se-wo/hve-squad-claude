@@ -496,6 +496,7 @@ Write-Utf8 (Join-Path $plugin 'hooks/hve-rules.tsv') (($ruleIndex -join "`n") + 
 Copy-Item (Join-Path $adapter 'bin/squad-ps') (Join-Path $plugin 'bin')
 Copy-Item (Join-Path $adapter 'bin/hve-mcp-host') (Join-Path $plugin 'bin')
 Copy-Item (Join-Path $adapter 'hooks/hve-connection-gate.sh') (Join-Path $plugin 'hooks')
+Copy-Item (Join-Path $adapter 'hooks/hve-turn-guard.sh') (Join-Path $plugin 'hooks')
 # Connection-bound MCP server; without HVE_SQUAD_ADO_BINDING it has no tools.
 $mcp = [ordered]@{ mcpServers = [ordered]@{ ado = [ordered]@{ command = 'bash'; args = @('${CLAUDE_PLUGIN_ROOT}/bin/hve-mcp-host', 'ado') } } }
 Write-Utf8 (Join-Path $plugin '.mcp.json') (($mcp | ConvertTo-Json -Depth 5) + "`n")
@@ -503,6 +504,7 @@ Write-Utf8 (Join-Path $plugin '.mcp.json') (($mcp | ConvertTo-Json -Depth 5) + "
 Copy-Item (Join-Path $adapter 'icon.png') (Join-Path $plugin '.claude-plugin/icon.png')
 $hook = { param($ev, $stem) [ordered]@{ type = 'command'; command = "bash `"`${CLAUDE_PLUGIN_ROOT}/hooks/claude-adapter.sh`" $ev $stem"; timeout = 10 } }
 $gate = [ordered]@{ type = 'command'; command = "bash `"`${CLAUDE_PLUGIN_ROOT}/hooks/hve-rules-gate.sh`""; timeout = 10 }
+$turnGuard = [ordered]@{ type = 'command'; command = "bash `"`${CLAUDE_PLUGIN_ROOT}/hooks/hve-turn-guard.sh`""; timeout = 10 }
 $connGate = [ordered]@{ type = 'command'; command = "bash `"`${CLAUDE_PLUGIN_ROOT}/hooks/hve-connection-gate.sh`""; timeout = 30 }
 $hooks = [ordered]@{
     hooks = [ordered]@{
@@ -515,9 +517,17 @@ $hooks = [ordered]@{
             [ordered]@{ matcher = 'Write|Edit'; hooks = @(& $hook 'PreToolUse' 'state-write-guard') }
             [ordered]@{ matcher = 'Write|Edit|MultiEdit|NotebookEdit'; hooks = @($gate) }
             [ordered]@{ matcher = 'Bash|mcp__.*'; hooks = @($connGate) }
+            [ordered]@{ matcher = 'Bash'; hooks = @($turnGuard) }
         )
         PostToolUse  = @(
             [ordered]@{ matcher = 'Read'; hooks = @($gate) }
+            [ordered]@{ matcher = 'Bash'; hooks = @($turnGuard) }
+        )
+        Stop         = @(
+            [ordered]@{ hooks = @($turnGuard) }
+        )
+        SubagentStop = @(
+            [ordered]@{ hooks = @($turnGuard) }
         )
     }
 }
@@ -607,6 +617,10 @@ $($licenseRows -join "`n")
   the binding's own credential (Invoke-SquadProviderAdapter.ps1 patched);
   agents use it as mcp__plugin_hve-squad_ado__*. The hooks/hve-connection-gate.sh
   hook keeps squad agents on their bindings for MCP calls and az/azd/gh.
+* Turn completion: the hooks/hve-turn-guard.sh hook makes the coordinator
+  write each handoff from a payload file and prove it with
+  Test-SquadTurnCompletion.ps1 before it finishes (coordinator-runtime.md,
+  section 5).
 * Packs: install commands in the roster catalogs target Claude Code
   (apm install ... --target claude); external agents are fetched, pinned by
   commit, from their source repository and converted for Claude Code by

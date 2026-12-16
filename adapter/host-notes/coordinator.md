@@ -64,6 +64,15 @@ mechanics and the rules above for everything else.
   skills appear at once only if `.claude/skills/` existed when the session
   started. When the receipt says `restartRequired`, tell the user to restart
   before you dispatch the new agent or skill.
+* **Handoffs and completion proof.** Write every handoff from a payload
+  file, never with the inline `-Agent`/`-Request` parameters: save the writer
+  payload as JSON (for example under `.copilot-tracking/squad-handoffs/`), run
+  `squad-ps Write-SquadHandoff.ps1 -SquadRoot <root> -PayloadPath <file>
+  -Quiet`, then at once `squad-ps Test-SquadTurnCompletion.ps1 -RepoRoot
+  <repo> -SquadRoot <root> -ProofPath <same file> -ExpectedTurn <receipt
+  turn>`. The proof only accepts the current turn, so it cannot be caught up
+  later. A hook turns away the inline form and stops you from finishing while
+  a turn is unproven.
 * **Connections.** After `hve-squad:squad-connection-setup` writes a binding,
   tell the user what activates it: for Azure DevOps, starting Claude Code with
   `HVE_SQUAD_ADO_BINDING=<bindingId>` and the binding's token variable set;
