@@ -270,6 +270,42 @@ ohne passende Rolle; `az` ohne Bindung führt zur Rückfrage. Der Aufruf im rich
 erreicht Azure DevOps und scheitert dort mit `TF400813` an der Test-Identität. Gegen ein echtes
 Azure-DevOps-Projekt oder Azure-Abo ist es nicht getestet.
 
+## Kosten und Telemetrie
+
+Der Port misst Kosten nicht selbst. Claude Code bringt einen eigenen
+OpenTelemetry-Export mit; ob du ihn nutzt und wohin er sendet, entscheidest du. Das Plugin
+setzt keine Telemetrie-Variablen, und Repo-Settings (`.claude/settings.json`) können die
+Exporter laut Claude Code ohnehin nicht einschalten.
+
+Einschalten in der Shell oder in `~/.claude/settings.json` (`env`), zum Beispiel:
+
+```bash
+export CLAUDE_CODE_ENABLE_TELEMETRY=1
+export OTEL_METRICS_EXPORTER=otlp            # oder console zum Ausprobieren
+export OTEL_EXPORTER_OTLP_ENDPOINT=https://dein-collector:4317
+export OTEL_LOG_TOOL_DETAILS=1               # echte Agentennamen statt "custom"
+```
+
+- **Pro Agent:** Die Metriken `claude_code.cost.usage` (USD) und `claude_code.token.usage`
+  tragen `agent.name` (z. B. `hve-squad:rpi-researcher`) und `plugin.name`. Ohne
+  `OTEL_LOG_TOOL_DETAILS=1` meldet Claude Code für Plugins außerhalb des offiziellen
+  Marketplace nur `custom` bzw. `third-party` (echte Namen ab Claude Code 2.1.273). Die
+  Variable schreibt in Log-Events auch Werkzeugparameter mit; wer das nicht will, lässt
+  `OTEL_LOGS_EXPORTER` aus und exportiert nur Metriken.
+- **Pro Lauf, Profil oder Pack:** Tags beim Start setzen, etwa
+  `OTEL_RESOURCE_ATTRIBUTES=hve.profile=security,hve.pack=aks,hve.run=2026-12-16a claude -p …`.
+  Claude Code hängt sie an jeden Datenpunkt. Sie gelten für den ganzen Prozess, also für
+  alle Agenten eines Laufs gleich; pro Subagent lassen sie sich nicht setzen, weil die
+  Squad-Agenten im selben Prozess laufen. Werte ohne Leerzeichen, Kommas oder Anführungszeichen.
+- **Ohne Telemetrie:** `/cost` zeigt die Kosten der laufenden Sitzung.
+
+Der Verbrauchs-Ledger des Squads (`consumption.md`) bleibt als Buchführung über die Dispatches
+erhalten. Seine Spalten `Est. Cost` und `Est. Credits` rechnet er mit Copilot-Preistabellen; sie
+sind keine Kosten. Die Copilot-Sitzungsprotokolle, aus denen Upstream echte Werte liest, gibt es
+in Claude Code nicht, deshalb nutzen die Agenten `-SessionLog` nicht.
+
+Quelle: [Claude Code Monitoring](https://code.claude.com/docs/en/monitoring-usage).
+
 ## Live-Läufe
 
 Mit `claude -p`, Sonnet und vorher angelegtem Squad, je in einem kleinen Testrepo:
@@ -315,11 +351,12 @@ Ablauf und sind nur bedingt vergleichbar.
   Dispatch-Plan und der Start der umgebauten AWS-Agenten.
 - Rules werden über den Hook durchgesetzt, nicht eingeblendet: Ein Agent schreibt eine
   passende Datei erst, nachdem er die Rules gelesen hat. Bash-Schreibzugriffe prüft der Hook nicht.
-- Kein Modellrouting (`ranked`/`economy`/`manual`), kein Kostendeckel, keine Federation,
-  keine Connectoren, kein Watch Mode.
-- Der Verbrauchs-Ledger nutzt Schätzwerte: `SquadUsage.psm1` liest Copilot-Sitzungsprotokolle,
-  die es in Claude Code nicht gibt. Ein Adapter für Claude-Transkripte fehlt noch. Im Testlauf
-  schätzte der Ledger etwa 7,39 $; tatsächlich kostete der Lauf 0,82 $.
+- Modellrouting (`ranked`/`economy`/`manual`) entfällt: Claude Code legt das Modell eines
+  Subagenten über seine Definition fest, genau wie Copilot. Der Port läuft mit `routing=off`.
+- Kein Kostendeckel, keine Federation, keine Connectoren, kein Watch Mode.
+- Kosten kommen aus der Telemetrie von Claude Code, nicht aus dem Ledger. Dessen Schätzwerte
+  beruhen auf Copilot-Preisen und lagen im Testlauf bei etwa 7,39 $ statt tatsächlich 0,82 $.
+  Siehe [Kosten und Telemetrie](#kosten-und-telemetrie).
 - `init` stellt Rückfragen und ist für eine interaktive Sitzung gedacht. Für `claude -p` den
   Squad vorher per Skript anlegen (`squad-ps Initialize-Squad.ps1 -Direct ...`, siehe `tests/smoke.sh`).
 - Interaktiv ist das Plugin noch nicht getestet: kein `init`-Dialog, keine Hook-Rückfragen in der Oberfläche.

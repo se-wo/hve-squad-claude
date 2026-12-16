@@ -327,3 +327,8 @@ Copilot. The rules above stay authoritative; this section only maps host terms.
   `HVE_SQUAD_ADO_BINDING=<bindingId>` (Azure DevOps) or with
   `squad-ps Test-SquadClaudeConnection.ps1 -CliLogin <bindingId>` (Azure,
   GitHub). Never tell the user to edit `.vscode/mcp.json`.
+* **Usage and cost.** There are no Copilot session logs or AI credits here, so
+  never pass `-SessionLog` to the squad usage or ledger scripts. Their cost
+  figures are Copilot estimates, not what the run cost. Actual cost per
+  subagent comes from Claude Code's opt-in OpenTelemetry metrics
+  (`claude_code.cost.usage` by `agent.name`), which the user configures.
