@@ -20,7 +20,9 @@ Versions follow `<upstream version>-claude.<port revision>`.
 
 - README section "Kosten und Telemetrie": opt-in setup, per-agent names with
   `OTEL_LOG_TOOL_DETAILS=1`, per-run profile and pack tags, and why tags
-  cannot differ per subagent.
+  cannot differ per subagent, the attributes every series carries, and a live
+  check against VictoriaMetrics (subagent cost under
+  `agent.name=hve-squad:rpi-researcher`, sums equal to the CLI's cost).
 
 ## [0.23.1-claude.8] - 2026-12-16
 

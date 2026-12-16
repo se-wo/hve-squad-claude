@@ -287,17 +287,28 @@ export OTEL_LOG_TOOL_DETAILS=1               # echte Agentennamen statt "custom"
 ```
 
 - **Pro Agent:** Die Metriken `claude_code.cost.usage` (USD) und `claude_code.token.usage`
-  tragen `agent.name` (z. B. `hve-squad:rpi-researcher`) und `plugin.name`. Ohne
-  `OTEL_LOG_TOOL_DETAILS=1` meldet Claude Code für Plugins außerhalb des offiziellen
-  Marketplace nur `custom` bzw. `third-party` (echte Namen ab Claude Code 2.1.273). Die
+  tragen `agent.name`, `plugin.name` und `query_source` (`main` oder `subagent`). Ohne
+  `OTEL_LOG_TOOL_DETAILS=1` steht in `agent.name` nur `custom`; `plugin.name=hve-squad` ist
+  auch ohne die Variable gesetzt, damit lässt sich der Squad-Verbrauch vom Rest trennen. Die
   Variable schreibt in Log-Events auch Werkzeugparameter mit; wer das nicht will, lässt
-  `OTEL_LOGS_EXPORTER` aus und exportiert nur Metriken.
+  `OTEL_LOGS_EXPORTER` aus und exportiert nur Metriken. Die Labelnamen enthalten Punkte,
+  in PromQL also z. B. `sum by ("agent.name") (...)`.
+- **Datenschutz:** Jede Serie trägt standardmäßig `user.email`, `user.id`,
+  `user.account_uuid`, `organization.id` und `session.id`. Wer an ein geteiltes Backend sendet,
+  sollte das wissen; `OTEL_METRICS_INCLUDE_SESSION_ID=false` und
+  `OTEL_METRICS_INCLUDE_ACCOUNT_UUID=false` nehmen einen Teil davon heraus.
 - **Pro Lauf, Profil oder Pack:** Tags beim Start setzen, etwa
   `OTEL_RESOURCE_ATTRIBUTES=hve.profile=security,hve.pack=aks,hve.run=2026-12-16a claude -p …`.
   Claude Code hängt sie an jeden Datenpunkt. Sie gelten für den ganzen Prozess, also für
   alle Agenten eines Laufs gleich; pro Subagent lassen sie sich nicht setzen, weil die
   Squad-Agenten im selben Prozess laufen. Werte ohne Leerzeichen, Kommas oder Anführungszeichen.
 - **Ohne Telemetrie:** `/cost` zeigt die Kosten der laufenden Sitzung.
+
+Geprüft (Claude Code 2.1.348, VictoriaMetrics, Haiku, ein Aufruf von `hve-squad:rpi-researcher`):
+Mit `OTEL_LOG_TOOL_DETAILS=1` landete der Subagent unter `agent.name=hve-squad:rpi-researcher`
+(0,00316 $), ohne unter `custom` (0,00174 $), jeweils mit `plugin.name=hve-squad` und
+`query_source=subagent`. Die Summe pro Lauf stimmte mit `total_cost_usd` der CLI überein; die
+Start-Tags standen auf jeder Serie.
 
 Der Verbrauchs-Ledger des Squads (`consumption.md`) bleibt als Buchführung über die Dispatches
 erhalten. Seine Spalten `Est. Cost` und `Est. Credits` rechnet er mit Copilot-Preistabellen; sie
