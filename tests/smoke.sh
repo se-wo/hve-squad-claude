@@ -283,8 +283,12 @@ check "turn guard: the note names the repository root, not the working folder" \
 out="$(tev Stop '' '')"
 check "turn guard: finishing with an unproven turn blocked" "[ \"\$(printf '%s' \"\$out\" | jq -r .decision)\" = block ]"
 check "turn guard: a subagent's state is its own" "[ -z \"\$(tev SubagentStop sub1 '')\" ]"
-tev PostToolUse '' 'squad-ps Test-SquadTurnCompletion.ps1 -RepoRoot . -SquadRoot .copilot-tracking/squad -ProofPath "h/t3.json" -ExpectedTurn 3' >/dev/null
+tev PostToolUse '' 'squad-ps Test-SquadTurnCompletion.ps1 -RepoRoot . -SquadRoot .copilot-tracking/squad -ProofPath "h/t3.json" -ExpectedTurn 3' '{"status":"error","verified":false}' >/dev/null
+check "turn guard: a failed proof leaves the turn owed" "[ \"\$(tev Stop '' '' | jq -r .decision)\" = block ]"
+tev PostToolUse '' 'squad-ps Test-SquadTurnCompletion.ps1 -RepoRoot . -SquadRoot .copilot-tracking/squad -ProofPath "h/t3.json" -ExpectedTurn 3' '{"status":"ok","verified":true}' >/dev/null
 check "turn guard: proven turn lets the session finish" "[ -z \"\$(tev Stop '' '')\" ]"
+out="$(tev PostToolUse '' 'squad-ps Write-SquadHandoff.ps1 -SquadRoot r -PayloadPath h/t5.json -Quiet && squad-ps Test-SquadTurnCompletion.ps1 -RepoRoot . -SquadRoot r -ProofPath h/t5.json -ExpectedTurn 5' '{"status":"written","turn":5} {"status":"ok","verified":true}')"
+check "turn guard: handoff and proof in one command count as proven" "[ -z \"\$out\" ] && [ -z \"\$(tev Stop '' '')\" ]"
 tev PostToolUse '' 'squad-ps Write-SquadHandoff.ps1 -SquadRoot r -PayloadPath h/t4.json -Quiet' '{"turn":4}' >/dev/null
 tev Stop '' '' >/dev/null; tev Stop '' '' >/dev/null
 check "turn guard: blocks at most twice" "[ -z \"\$(tev Stop '' '')\" ]"

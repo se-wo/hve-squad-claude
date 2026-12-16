@@ -281,6 +281,7 @@ Mit `claude -p`, Sonnet und vorher angelegtem Squad, je in einem kleinen Testrep
 | `security` | `auth.py` härten (MD5, Vergleich ohne konstante Zeit, Path Traversal) | Researcher, Lead, Implementor, Reviewer, Nacharbeit, zweites Review | scrypt mit PBKDF2-Fallback, `compare_digest`, Namens-Allowlist; 56 Tests grün | 3,56 $ |
 | `security` | Prüfung gegen die OWASP Top 10 ohne Codeänderung | Researcher, Lead, Security Planner, Reviewer | 16 Befunde, darunter alle 8 eingebauten Schwachstellen; Review „Pass-With-Findings“; Repo unverändert | 2,01 $ |
 | `default` (mit `hve-turn-guard`) | `subtract` mit Test, Modus `autopilot` | Researcher, Lead, Implementor, Reviewer | alle vier Handoffs aus Payload-Dateien, jeder Zug mit `Test-SquadTurnCompletion` nachgewiesen; Tests grün | 1,49 $ |
+| `product` (mit `hve-turn-guard`) | PRD und Work Items für Fälligkeitsdaten und Erinnerungen, ohne Codeänderung | Researcher, Lead, PRD Builder, Functional Planner, Reviewer, dann Nacharbeit von PRD Builder und Functional Planner | PRD 0.2.0 und 29 Work Items mit Index; Review „Fail“ mit 10 Befunden (u. a. fehlender Abschnitt zu Abhängigkeiten), danach nachgearbeitet, aber nicht erneut geprüft; alle 7 Züge nachgewiesen; Code unverändert | 5,29 $ |
 
 Beim ersten Security-Lauf hat der Lead den Auftrag als Implementierung geplant und den
 Security Planner nicht beauftragt. Das Assessment im zweiten Lauf hat ihn angesprochen.
@@ -291,6 +292,12 @@ Nachgeholt wurde der Nachweis für den letzten Zug (Status `ok`); die drei Züge
 sich nur von Hand prüfen, weil das Skript ausschließlich den aktuellen Zug annimmt. Der
 Lauf danach (`subtract`) hat jeden Zug selbst nachgewiesen; der Stop-Hook musste nicht
 eingreifen.
+
+Im `product`-Lauf hat der Koordinator Handoff und Nachweis in einem Befehl verkettet
+(`Write-SquadHandoff … && Test-SquadTurnCompletion …`). `0.23.1-claude.7` hat darin nur den
+Handoff erkannt und das Beenden fünfmal unnötig blockiert; der Koordinator hat den Nachweis
+dann jeweils einzeln wiederholt. Seit `0.23.1-claude.8` wertet der Hook beide Teile aus und
+gibt einen Zug erst frei, wenn der Nachweis `verified: true` meldet.
 
 ## Grenzen dieser Version
 

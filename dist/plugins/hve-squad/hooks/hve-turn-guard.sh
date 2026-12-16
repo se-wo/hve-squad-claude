@@ -9,8 +9,9 @@
 #   PostToolUse Bash  Write-SquadHandoff.ps1 -PayloadPath <file>
 #                     -> remember the turn as owed; context note with the
 #                        exact completion command
-#   PostToolUse Bash  Test-SquadTurnCompletion.ps1 -ProofPath <file> (exit 0)
-#                     -> the turn is proven
+#   PostToolUse Bash  Test-SquadTurnCompletion.ps1 -ProofPath <file> with
+#                     "verified": true in its output -> the turn is proven
+#                     (also when chained after the handoff in one command)
 #   Stop, SubagentStop with an unproven turn
 #                     -> block, naming the command (at most twice per turn,
 #                        so a hook problem can never trap the session)
@@ -53,18 +54,28 @@ case "$event" in
     printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' "$(esc "$reason")"
     ;;
   PostToolUse)
+    # One command can both write a handoff and prove it (a && b); handle both.
     case "$cmd" in
-      *Write-SquadHandoff.ps1*)
-        file="$(param_value PayloadPath "$cmd")"; [ -n "$file" ] || exit 0
+      *Write-SquadHandoff.ps1*-PayloadPath*)
+        file="$(param_value PayloadPath "$cmd")"
         root="$(param_value SquadRoot "$cmd")"
         repo="$(json_str cwd)"
         [ -n "$repo" ] && repo="$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$repo")"
         turn="$(printf '%s' "$input" | grep -oE 'turn\\?"[[:space:]]*:[[:space:]]*[0-9]+' | head -1 | grep -oE '[0-9]+$')"
-        printf '%s\t%s\t%s\t%s\n' "$file" "${turn:-?}" "${root:-.copilot-tracking/squad}" "${repo:-<repo>}" >> "$owed"
-        note="Turn ${turn:-?} is not complete until it is proven. Run now: squad-ps Test-SquadTurnCompletion.ps1 -RepoRoot ${repo:-<repo>} -SquadRoot ${root:-<root>} -ProofPath $file -ExpectedTurn ${turn:-<receipt turn>}"
-        printf '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"%s"}}\n' "$(esc "$note")"
+        if [ -n "$file" ]; then
+          printf '%s\t%s\t%s\t%s\n' "$file" "${turn:-?}" "${root:-.copilot-tracking/squad}" "${repo:-<repo>}" >> "$owed"
+          case "$cmd" in *Test-SquadTurnCompletion.ps1*) ;; *)
+            note="Turn ${turn:-?} is not complete until it is proven. Run now: squad-ps Test-SquadTurnCompletion.ps1 -RepoRoot ${repo:-<repo>} -SquadRoot ${root:-<root>} -ProofPath $file -ExpectedTurn ${turn:-<receipt turn>}"
+            printf '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"%s"}}\n' "$(esc "$note")" ;;
+          esac
+        fi
         ;;
-      *Test-SquadTurnCompletion.ps1*)
+    esac
+    case "$cmd" in
+      *Test-SquadTurnCompletion.ps1*-ProofPath*)
+        # A turn counts as proven only when the proof says so: a chained
+        # command can succeed while the proof inside it failed.
+        printf '%s' "$input" | grep -qE 'verified\\?"[[:space:]]*:[[:space:]]*true' || exit 0
         file="$(param_value ProofPath "$cmd")"; [ -n "$file" ] && [ -f "$owed" ] || exit 0
         base="$(basename "$file")"
         awk -F'\t' -v b="$base" '{ n = split($1, p, "/"); if (p[n] != b) print }' "$owed" > "$owed.tmp" && mv "$owed.tmp" "$owed"

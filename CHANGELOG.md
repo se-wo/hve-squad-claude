@@ -2,6 +2,20 @@
 
 Versions follow `<upstream version>-claude.<port revision>`.
 
+## [0.23.1-claude.8] - 2026-12-16
+
+### Fixed
+
+- `hve-turn-guard` missed the proof when the handoff and
+  `Test-SquadTurnCompletion.ps1` ran in one chained command, and blocked
+  finishing for no reason. It now handles both parts of such a command and
+  counts a turn as proven only when the proof reports `"verified": true`.
+
+### Added
+
+- Smoke tests for a chained handoff and proof, and for a failed proof.
+- README lists a `product` live run with the turn guard.
+
 ## [0.23.1-claude.7] - 2026-12-16
 
 ### Added
