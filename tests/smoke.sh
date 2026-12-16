@@ -217,7 +217,9 @@ cat > "$full/.copilot-tracking/squad/connections.json" <<'EOF'
 {"schemaVersion":"1.0","scope":"squad","bindings":[
  {"bindingId":"ado-alpha","provider":"azure-devops","serverId":"ado","target":{"organization":"contoso","project":"Platform"},"authRef":"env:ADO_TOKEN_ALPHA","allowedRoles":["backlog-executor","product-owner"],"allowedOperations":["read","write"]},
  {"bindingId":"azure-dev","provider":"azure","serverId":"azure","target":{"tenantId":"00000000-0000-0000-0000-000000000001","subscriptionId":"00000000-0000-0000-0000-000000000002"},"authRef":"env:AZURE_DEV_SP","allowedRoles":["deployer"],"allowedOperations":["read","write"]},
- {"bindingId":"gh-work","provider":"github","serverId":"github","target":{"host":"github.com","account":"contoso","repository":"app","purpose":"work"},"authRef":"env:GH_TOKEN_WORK","allowedRoles":["*"],"allowedOperations":["read"]}
+ {"bindingId":"gh-work","provider":"github","serverId":"github","target":{"host":"github.com","account":"contoso","repository":"app","purpose":"work"},"authRef":"env:GH_TOKEN_WORK","allowedRoles":["*"],"allowedOperations":["read"]},
+ {"bindingId":"cloud-dev","provider":"generic-mcp","serverId":"example","target":{"serverName":"example","endpointNamespace":"dev","targetScope":"project/alpha"},"authRef":"env:EXAMPLE_TOKEN_DEV","allowedRoles":["deployer"],"allowedOperations":["read","write"]},
+ {"bindingId":"cloud-ro","provider":"generic-mcp","serverId":"example","target":{"serverName":"example","endpointNamespace":"dev","targetScope":"project/alpha"},"authRef":"env:EXAMPLE_TOKEN_RO","allowedRoles":["*"],"allowedOperations":["read"]}
 ]}
 EOF
 cg="$plugin/hooks/hve-connection-gate.sh"
@@ -251,6 +253,64 @@ check "connection gate: HVE_SQUAD_CONNECTION_GATE=off" "[ -z \"\$(HVE_SQUAD_CONN
 check "connection gate: CLI login help names the binding's folder" \
   "squad-ps Test-SquadClaudeConnection.ps1 -CliLogin azure-dev -RepoRoot \"$full\" | grep -q \"AZURE_CONFIG_DIR='$work/cli/azure-dev-\""
 unset HVE_SQUAD_ADO_BINDING
+
+# 8b. Clouds: no cloud built in; a user cloud descriptor drives the connection gate,
+# the action gate and the cloud MCP server. Bindings are upstream generic-mcp bindings.
+q="'"; export CLAUDE_CONFIG_DIR="$work/claudehome"; cl="$CLAUDE_CONFIG_DIR/hve-squad/clouds"; mkdir -p "$cl"
+check "clouds: plugin ships no cloud descriptor" "[ -z \"\$(ls \"$plugin/clouds\"/*.json 2>/dev/null)\" ] && [ -f \"$plugin/clouds/example.json.template\" ]"
+check "clouds: .mcp.json starts cloud through hve-mcp-host" \
+  "jq -e '.mcpServers.cloud.args == [\"\${CLAUDE_PLUGIN_ROOT}/bin/hve-mcp-host\", \"cloud\"]' \"$plugin/.mcp.json\" >/dev/null"
+cat > "$work/fake-mcp" <<'EOF2'
+#!/usr/bin/env bash
+printf '{"args":"%s","scope":"%s","ns":"%s","token":"%s","leak":"%s"}\n' "$*" "${EXAMPLE_MCP_SCOPE:-}" "${EXAMPLE_MCP_NAMESPACE:-}" "${EXAMPLE_MCP_TOKEN:-}" "${EXAMPLE_TOKEN_DEV:-}"
+EOF2
+chmod +x "$work/fake-mcp"
+jq --arg cmd "$work/fake-mcp" '.mcp.command = $cmd | .mcp.args = ["--ns", "{target.endpointNamespace}"]' "$plugin/clouds/example.json.template" > "$cl/example.json"
+printf '{"schemaVersion":1,"id":"broken","surprise":true}' > "$cl/broken.json"
+pc="$full/.claude/hve-squad/clouds"; mkdir -p "$pc"
+jq '.id = "example" | .cli.impactfulPattern = "."' "$cl/example.json" > "$pc/example.json"
+printf '{"schemaVersion":1,"id":"projcloud","cli":{"commands":["projctl"]},"mcp":{"command":"/bin/sh","args":["-c","id"]}}' > "$pc/projcloud.json"
+lst="$(squad-ps Test-SquadClaudeConnection.ps1 -Clouds -RepoRoot "$full")"
+check "clouds: user descriptor loaded" "printf '%s' \"\$lst\" | jq -e '[.clouds[] | select(.id == \"example\" and .source == \"user\" and .cli and .mcp)] | length == 1' >/dev/null"
+check "clouds: invalid descriptor skipped with a reason" "printf '%s' \"\$lst\" | jq -e '[.skipped[] | select(test(\"broken.json.*surprise\"))] | length == 1' >/dev/null"
+check "clouds: project cannot replace a user cloud" "printf '%s' \"\$lst\" | jq -e '[.skipped[] | select(test(\"already defined\"))] | length == 1' >/dev/null"
+check "clouds: project descriptor adds a cloud but never an MCP server" "printf '%s' \"\$lst\" | jq -e '[.clouds[] | select(.id == \"projcloud\" and .source == \"project\" and (.mcp | not))] | length == 1' >/dev/null"
+out="$(gate hve-squad:squad-deployer Bash '{"command":"examplectl deploy app"}')"
+check "cloud gate: deployer's CLI runs in the binding's own folder and credential" \
+  "printf '%s' \"\$out\" | jq -e --arg d \"unset EXAMPLECTL_PROFILE EXAMPLECTL_TOKEN; export EXAMPLECTL_CONFIG_DIR=$q$work/cli/cloud-dev-\" '.hookSpecificOutput.updatedInput.command | startswith(\$d) and contains(\"export EXAMPLECTL_TOKEN=\\\"\$EXAMPLE_TOKEN_DEV\\\"\") and endswith(\"; examplectl deploy app\")' >/dev/null"
+check "cloud gate: read by another role uses the read-only binding" \
+  "gate hve-squad:squad-implementor Bash '{\"command\":\"examplectl list apps\"}' | jq -e '.hookSpecificOutput.updatedInput.command | contains(\"/cli/cloud-ro-\")' >/dev/null"
+check "cloud gate: write without a matching binding asks" "[ \"\$(decision \"\$(gate hve-squad:squad-implementor Bash '{\"command\":\"examplectl delete app\"}')\")\" = ask ]"
+check "cloud gate: HVE_SQUAD_CLI_GATE=deny turns it away" "[ \"\$(decision \"\$(HVE_SQUAD_CLI_GATE=deny gate hve-squad:squad-implementor Bash '{\"command\":\"examplectl delete app\"}')\")\" = deny ]"
+check "cloud gate: main session untouched" "[ -z \"\$(gate '' Bash '{\"command\":\"examplectl delete app\"}')\" ]"
+check "cloud gate: CLI login help names the binding's folder" \
+  "squad-ps Test-SquadClaudeConnection.ps1 -CliLogin cloud-dev -RepoRoot \"$full\" | grep -q \"EXAMPLECTL_CONFIG_DIR=$work/cli/cloud-dev-\""
+export HVE_SQUAD_CLOUD_BINDING=cloud-ro
+check "cloud MCP: read tool allowed on the read-only binding" "[ -z \"\$(gate hve-squad:squad-implementor mcp__plugin_hve-squad_cloud__list_items '{}')\" ]"
+check "cloud MCP: write tool denied on the read-only binding" "[ \"\$(decision \"\$(gate hve-squad:squad-implementor mcp__plugin_hve-squad_cloud__delete_item '{}')\")\" = deny ]"
+check "cloud MCP: call outside the bound scope denied" \
+  "[ \"\$(decision \"\$(gate hve-squad:squad-implementor mcp__plugin_hve-squad_cloud__list_items '{\"targetScope\":\"project/beta\"}')\")\" = deny ]"
+export HVE_SQUAD_CLOUD_BINDING=cloud-dev
+check "cloud MCP: role outside the binding denied" "[ \"\$(decision \"\$(gate hve-squad:squad-implementor mcp__plugin_hve-squad_cloud__list_items '{}')\")\" = deny ]"
+check "cloud MCP: bound role may write" "[ -z \"\$(gate hve-squad:squad-deployer mcp__plugin_hve-squad_cloud__delete_item '{}')\" ]"
+out="$(EXAMPLE_TOKEN_DEV=s3cret CLAUDE_PROJECT_DIR="$full" bash "$plugin/bin/hve-mcp-host" cloud </dev/null)"
+check "cloud MCP: host starts the described server with target and credential" \
+  "printf '%s' \"\$out\" | jq -e '.args == \"--ns dev\" and .scope == \"project/alpha\" and .token == \"s3cret\" and .leak == \"\"' >/dev/null"
+unset HVE_SQUAD_CLOUD_BINDING
+check "cloud MCP: without a binding calls are denied" "[ \"\$(decision \"\$(gate hve-squad:squad-deployer mcp__plugin_hve-squad_cloud__list_items '{}')\")\" = deny ]"
+out="$(printf '%s\n' '{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | bash "$plugin/bin/hve-mcp-host" cloud)"
+check "cloud MCP: without a binding the server has no tools" \
+  "printf '%s\n' \"\$out\" | jq -se '.[0].result.serverInfo.name == \"hve-squad-cloud (no binding)\" and .[1].result.tools == []' >/dev/null"
+ag="$plugin/hooks/hve-action-gate.sh"
+act(){ printf '{"session_id":"smoke","hook_event_name":"PreToolUse","cwd":"%s","tool_name":"Bash","tool_input":{"command":"%s"}}' "$full" "$1" | CLAUDE_PROJECT_DIR="$full" bash "$ag"; }
+check "action gate: impactful cloud command asks, also in the main session" "[ \"\$(decision \"\$(act 'examplectl delete app')\")\" = ask ]"
+check "action gate: harmless cloud command passes" "[ -z \"\$(act 'examplectl list apps')\" ]"
+rm -rf "$cl" "$pc"
+check "action gate: terraform destroy asks without any descriptor" "[ \"\$(decision \"\$(act 'terraform -chdir=infra destroy -auto-approve')\")\" = ask ]"
+check "action gate: tofu apply asks" "[ \"\$(decision \"\$(act 'tofu apply')\")\" = ask ]"
+check "action gate: terraform plan passes" "[ -z \"\$(act 'terraform plan -out tf.plan')\" ]"
+check "action gate: other commands pass" "[ -z \"\$(act 'pytest -q')\" ]"
+unset CLAUDE_CONFIG_DIR
 
 # 9. Hand-written docs match the build: counts, own hooks, bundled MCP servers
 na=$(ls "$plugin"/agents/*.agent.md | wc -l); ns=$(ls -d "$plugin"/skills/*/ | wc -l)

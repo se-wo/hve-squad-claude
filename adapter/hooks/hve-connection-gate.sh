@@ -6,14 +6,15 @@
 # subagents of this plugin (agent types hve-squad:*) and for external agents
 # installed by Install-SquadClaudeAgent.ps1. The main session is never touched.
 #
-#   MCP call to the plugin's bound server (mcp__plugin_hve-squad_ado__*)
+#   MCP call to the plugin's bound servers (mcp__plugin_hve-squad_ado__*,
+#   mcp__plugin_hve-squad_cloud__*)
 #       -> checked against the binding by Test-SquadClaudeConnection.ps1
 #   MCP call to a server in the allowlist (read-only Microsoft Learn by default,
 #   plus HVE_SQUAD_MCP_ALLOW, comma-separated server names; "*" allows all)
 #       -> allowed
 #   any other MCP call (your own servers, claude.ai connectors)
 #       -> turned away
-#   Bash command running az, azd or gh
+#   Bash command running az, azd, gh or a program of a cloud descriptor (cli.commands)
 #       -> with a binding for the agent's role: rewritten to use the binding's
 #          own CLI configuration; without one: HVE_SQUAD_CLI_GATE decides
 #          (ask, the default; deny; off)
@@ -23,16 +24,8 @@ set -uo pipefail
 [ "${HVE_SQUAD_CONNECTION_GATE:-on}" = off ] && exit 0
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 0
 input="$(cat)"
+. "$here/hve-clouds.sh"
 
-json_str() {
-  local raw
-  raw="$(printf '%s' "$input" | tr '\n' ' ' |
-    grep -oE "\"$1\"[[:space:]]*:[[:space:]]*\"([^\"\\\\]|\\\\.)*\"" | head -1)" || true
-  [ -n "$raw" ] || return 0
-  raw="${raw#*:}"; raw="${raw#"${raw%%[![:space:]]*}"}"; raw="${raw#\"}"; raw="${raw%\"}"
-  raw="${raw//\\\\/$'\x01'}"; raw="${raw//\\\"/\"}"; raw="${raw//\\\//\/}"
-  printf '%s' "${raw//$'\x01'/\\}"
-}
 deny() {
   local r="${1//\\/\\\\}"; r="${r//\"/\\\"}"
   printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' "$r"
@@ -62,12 +55,14 @@ case "$tool" in
   mcp__*)
     server="${tool#mcp__}"; server="${server%%__*}"
     [ "$server" = "plugin_hve-squad_ado" ] && check
+    [ "$server" = "plugin_hve-squad_cloud" ] && check
     allow=",microsoft-docs,Microsoft_Learn,claude_ai_Microsoft_Learn,${HVE_SQUAD_MCP_ALLOW:-},"
     case "$allow" in *",*,"*|*",$server,"*) exit 0 ;; esac
     deny "Squad agents use only connection-bound MCP servers. '$server' is not bound, so this call would act with the user's own access. Report what you needed instead; the user can allow the server with HVE_SQUAD_MCP_ALLOW=$server."
     ;;
   Bash)
     printf '%s' "$(json_str command)" | grep -qE '(^|[^A-Za-z0-9_./-])(az|azd|gh)([[:space:]]|$)' && check
+    clouds_present "$project" && check
     ;;
 esac
 exit 0

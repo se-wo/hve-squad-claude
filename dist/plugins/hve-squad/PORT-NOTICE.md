@@ -66,6 +66,13 @@ third-party/:
   the binding's own credential (Invoke-SquadProviderAdapter.ps1 patched);
   agents use it as mcp__plugin_hve-squad_ado__*. The hooks/hve-connection-gate.sh
   hook keeps squad agents on their bindings for MCP calls and az/azd/gh.
+* Clouds: no cloud beyond upstream's is built in. Port-format cloud descriptors
+  (clouds/README.md) tell hve-connection-gate which CLIs belong to a cloud and how
+  to isolate them, tell hooks/hve-action-gate.sh which commands are impactful, and
+  tell the cloud MCP server (bin/hve-mcp-host cloud) what to start. Bindings for
+  such clouds are ordinary upstream generic-mcp bindings; connections.json keeps the
+  upstream schema. hve-action-gate also asks before terraform destroy and OpenTofu
+  apply/destroy, which the upstream impactful-action-gate does not cover.
 * Turn completion: the hooks/hve-turn-guard.sh hook makes the coordinator
   write each handoff from a payload file and prove it with
   Test-SquadTurnCompletion.ps1 before it finishes (coordinator-runtime.md,

@@ -6,6 +6,13 @@
         "${CLAUDE_PLUGIN_ROOT}/bin/hve-mcp-host",
         "ado"
       ]
+    },
+    "cloud": {
+      "command": "bash",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/bin/hve-mcp-host",
+        "cloud"
+      ]
     }
   }
 }

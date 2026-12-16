@@ -46,9 +46,12 @@ z. B. `Füge dem Login-Formular Eingabevalidierung hinzu, mit Tests` oder mit
   `hve-rules-gate`, das vor dem Schreiben einer Datei die passenden Rules lesen lässt;
   `hve-connection-gate`, das Squad-Agenten bei MCP-Aufrufen und bei `az`, `azd` und `gh` an
   ihre Verbindungsbindung hält; `hve-turn-guard`, das nach jedem Handoff den
-  Abschlussnachweis des Squad-Zugs einfordert
+  Abschlussnachweis des Squad-Zugs einfordert; `hve-action-gate`, das vor folgenreichen
+  Befehlen beschriebener Clouds, `terraform destroy` und `tofu apply`/`destroy` nachfragt
 - MCP-Server `ado` (Azure DevOps), der nur für eine gewählte Verbindungsbindung läuft und
   sonst keine Werkzeuge hat
+- MCP-Server `cloud`, der den Server einer beschriebenen Cloud für eine gewählte Bindung
+  startet und sonst keine Werkzeuge hat (keine Cloud eingebaut, siehe `clouds/README.md`)
 - `squad-ps`: Hilfsbefehl, der die Squad-PowerShell-Skripte startet
 - Alle 13 Packs (`aks`, `aws`, `power-platform`, `fabric`, `foundry` usw.) als Profil-Ergänzung
 
@@ -83,6 +86,10 @@ Squad-Agenten arbeiten nicht mit deinen Anmeldungen, sondern mit Verbindungsbind
 - **`az`, `azd`, `gh`** laufen mit dem eigenen Konfigurationsordner der Bindung
   (`squad-ps Test-SquadClaudeConnection.ps1 -CliLogin <bindingId>` zeigt ihn). Ohne Bindung
   fragt Claude Code nach.
+- **Weitere Clouds** beschreibst du selbst mit einer Datei in `~/.claude/hve-squad/clouds/`
+  (Format in `clouds/README.md`). Ihre CLI behandelt der Hook wie `az`, ihren MCP-Server
+  startet `cloud` mit `HVE_SQUAD_CLOUD_BINDING=<bindingId>`. Die Bindung ist ein
+  `generic-mcp`-Eintrag in `connections.json`, den auch Copilot versteht.
 - **Andere MCP-Server** und claude.ai-Konnektoren sind für Squad-Agenten gesperrt, außer
   Microsoft Learn und Servern in `HVE_SQUAD_MCP_ALLOW`.
 

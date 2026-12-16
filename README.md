@@ -40,8 +40,13 @@ mitkopiert; siehe `NOTICE.md`.
 | `adapter/host-notes/` | Abschnitt, der an jeden Agenten angehängt wird: übersetzt Copilot-Begriffe (task/runSubagent, Modelle, Memory, Pfade, Rules, MCP) nach Claude Code |
 | `adapter/make-icon.py`, `adapter/icon.png` | Plugin-Icon und das Skript, das es zeichnet |
 | `adapter/hooks/hve-connection-gate.sh` | eigener Hook, der Squad-Agenten bei MCP-Aufrufen und bei `az`, `azd` und `gh` an ihre Verbindungsbindung hält |
-| `adapter/bin/hve-mcp-host` | startet den Azure-DevOps-MCP-Server des Plugins über den abgeschirmten Upstream-Starter; ohne Bindung ein Server ohne Werkzeuge |
-| `adapter/scripts/Test-SquadClaudeConnection.ps1` | Prüflogik des Verbindungs-Hooks; mit `-CliLogin <bindingId>` zeigt es, wo und wie man sich für eine Bindung anmeldet |
+| `adapter/bin/hve-mcp-host` | startet den Azure-DevOps-MCP-Server des Plugins über den abgeschirmten Upstream-Starter, und als `cloud` den MCP-Server einer beschriebenen Cloud; ohne Bindung jeweils ein Server ohne Werkzeuge |
+| `adapter/clouds/` | Ordner für Cloud-Beschreibungen im Plugin: nur README und Vorlage, keine Cloud |
+| `adapter/scripts/SquadClaudeCloud.psm1` | liest und prüft Cloud-Beschreibungen; gemeinsame Logik für Gates und `cloud`-Server |
+| `adapter/scripts/Start-SquadCloudMcp.ps1` | startet den MCP-Server einer Cloud für eine `generic-mcp`-Bindung |
+| `adapter/hooks/hve-action-gate.sh`, `adapter/scripts/Test-SquadClaudeAction.ps1` | eigener Hook, der vor folgenreichen Cloud-Befehlen, `terraform destroy` und `tofu apply`/`destroy` nachfragt |
+| `adapter/hooks/hve-clouds.sh` | gemeinsame Hilfsfunktionen der Hooks |
+| `adapter/scripts/Test-SquadClaudeConnection.ps1` | Prüflogik des Verbindungs-Hooks; mit `-CliLogin <bindingId>` zeigt es, wo und wie man sich für eine Bindung anmeldet, mit `-Clouds` die gefundenen Cloud-Beschreibungen |
 | `adapter/hooks/hve-rules-gate.sh` | eigener Hook, der vor dem Ändern einer Datei die passenden Rules lesen lässt |
 | `adapter/hooks/hve-turn-guard.sh` | eigener Hook, der Handoffs aus einer Payload-Datei verlangt und den Abschlussnachweis (`Test-SquadTurnCompletion`) einfordert |
 | `adapter/hooks/claude-adapter.sh` | übersetzt Ein- und Ausgabe der Upstream-Hooks; verwirft „allow“, damit normale Rückfragen erhalten bleiben |
@@ -152,6 +157,9 @@ schlägt fehl, wenn `dist/` nicht zum Build passt. Nutzer holen das Update mit
     `mcp__plugin_hve-squad_ado__*` auf. Zwei Patches: `@azure-devops/mcp` ist auf 2.8.1
     gepinnt, und der Starter übergibt dem Server das Token der Bindung. Dazu kommt der Hook
     `hve-connection-gate` (siehe [Verbindungen und Rechte](#verbindungen-und-rechte)).
+    Weitere Clouds kommen nicht aus dem Code, sondern aus Cloud-Beschreibungen (siehe
+    [Weitere Clouds](#weitere-clouds)); dafür gibt es den MCP-Server `cloud` und den Hook
+    `hve-action-gate`.
 11. **Abschlussnachweis:** Der Koordinator soll nach jedem Handoff `Test-SquadTurnCompletion`
     aufrufen. Der Hook `hve-turn-guard` weist Handoffs ohne `-PayloadPath` ab (die Kurzform
     hinterlässt keine Nachweisdatei), nennt nach jedem Handoff den fälligen Prüfbefehl und
@@ -219,6 +227,7 @@ Plugins (`hve-squad:*`) und für installierte externe Agenten gilt:
 | ein anderer MCP-Server (eigene Server, claude.ai-Konnektoren) | abgewiesen; erlaubt sind nur Microsoft Learn (nur lesend) und, was in `HVE_SQUAD_MCP_ALLOW` steht |
 | Bash mit `az`, `azd` oder `gh`, Bindung vorhanden | der Befehl läuft mit dem eigenen Konfigurationsordner der Bindung, bei `gh` mit deren Token; deine Anmeldung bleibt außen vor |
 | Bash mit `az`, `azd` oder `gh`, keine Bindung | Rückfrage, weil der Befehl mit deiner Anmeldung liefe (`HVE_SQUAD_CLI_GATE=deny` weist ab, `off` lässt durch) |
+| Werkzeug des Cloud-Servers (`mcp__plugin_hve-squad_cloud__*`) oder CLI einer beschriebenen Cloud | wie oben, nur mit der `generic-mcp`-Bindung der Cloud; siehe [Weitere Clouds](#weitere-clouds) |
 
 Die Hauptsitzung, also du selbst, ist nicht betroffen.
 
@@ -253,6 +262,35 @@ legt die Rolle fest, mit der der ADO-Server startet (Standard `backlog-executor`
 - **Schreibende ADO-Werkzeuge:** Upstream erkennt sie an den Namen ab 2.10. Der Port wertet
   zusätzlich die 2.8-Namen aus: Was nicht mit `get`, `list`, `search` oder `query` beginnt, gilt
   als schreibend.
+
+### Weitere Clouds
+
+Das Plugin bringt außer Azure, Azure DevOps und GitHub keine Cloud mit, und es steht auch
+keine im Code. Eine weitere Cloud beschreibst du mit einer Datei `<id>.json` in
+`~/.claude/hve-squad/clouds/` (oder in `.claude/hve-squad/clouds/` im Projekt). Format,
+Ablageorte und eine Vorlage stehen in [`adapter/clouds/README.md`](adapter/clouds/README.md).
+Die Beschreibung sagt:
+
+- welche Programme zur Cloud gehören, welche Aufrufe nur lesen und welche folgenreich sind,
+- wie die CLI auf den Ordner und das Credential einer Bindung gelenkt wird,
+- wie der MCP-Server der Cloud startet und welche seiner Werkzeuge nur lesen.
+
+Damit gilt für Squad-Agenten dasselbe wie bei `az`: mit Bindung eigener Ordner und eigenes
+Credential, ohne Bindung Rückfrage. Der MCP-Server `cloud` startet mit
+`HVE_SQUAD_CLOUD_BINDING=<bindingId>` den Server der Cloud, und der Hook prüft jeden Aufruf
+gegen die Bindung. `hve-action-gate` fragt in jeder Sitzung nach, bevor ein folgenreicher
+Befehl der Cloud läuft, und auch vor `terraform destroy` und `tofu apply`/`destroy`, die der
+Upstream-Hook nicht kennt.
+
+**Kompatibel mit Upstream:** Die Bindung ist ein gewöhnlicher `generic-mcp`-Eintrag in
+`connections.json` (`serverId` = id der Cloud). Diesen Anbieter kennt Upstream schon, die Datei
+bleibt also für HVE Squad in Copilot gültig. Cloud-Beschreibungen sind ein eigenes Port-Format
+außerhalb des Squad-Zustands. Ein Projekt kann mit ihnen die Gates nur verschärfen; welches
+Programm als MCP-Server startet, bestimmen nur Beschreibungen im Plugin oder in deinem
+Benutzerordner.
+
+**Noch nicht enthalten:** eigene Rollen, Agenten oder Packs für eine Cloud. Dafür bleibt es
+bei den Upstream-Rollen (z.B. `iac-author` und `deployer` mit Terraform).
 
 ### Grenzen
 
@@ -308,6 +346,9 @@ Ablauf und sind nur bedingt vergleichbar.
 
 - Verbindungen: Squad-Agenten dürfen nur gebundene MCP-Server nutzen; `az`, `azd` und `gh`
   ohne Bindung lösen eine Rückfrage aus. Siehe [Verbindungen und Rechte](#verbindungen-und-rechte).
+- Weitere Clouds: nur Verbindungen und Gates über Cloud-Beschreibungen, keine eigenen Rollen
+  oder Packs. Der `cloud`-Server bedient eine Bindung pro Sitzung. Mit einer Fake-CLI und
+  einem Fake-Server getestet, noch nicht mit einer echten Cloud.
 - Pack-Ressourcen brauchen die APM-CLI. Nach dem Installieren externer Agenten ist ein
   Neustart nötig (`claude --continue`). Ein Pack-Skill (`azure-kubernetes` im Pack `aks`)
   lässt sich wegen einer APM-Einschränkung nicht installieren.

@@ -2,6 +2,35 @@
 
 Versions follow `<upstream version>-claude.<port revision>`.
 
+## [0.23.1-claude.9] - 2026-12-16
+
+### Added
+
+- Cloud descriptors: further clouds are described in `<id>.json` files
+  (`~/.claude/hve-squad/clouds/`, `.claude/hve-squad/clouds/` in a project) instead
+  of being built in. No cloud is shipped; `clouds/README.md` and a template explain
+  the closed schema. A project descriptor may add a cloud but never replace one, and
+  its `mcp` section is ignored.
+- `hve-connection-gate` treats the programs a descriptor lists like `az`: with a
+  binding they run in the binding's own folder and credential, without one the user
+  is asked (`HVE_SQUAD_CLI_GATE`). Calls to the new `cloud` MCP server are checked
+  against the binding's roles, operations and target.
+- MCP server `cloud` (`hve-mcp-host cloud`, `Start-SquadCloudMcp.ps1`): with
+  `HVE_SQUAD_CLOUD_BINDING` it starts the server the descriptor describes, with the
+  binding's target and credential; without it, a server with no tools.
+- `hve-action-gate` hook (PreToolUse on `Bash` and `PowerShell`, every session): asks
+  before commands a descriptor marks as impactful and before `terraform destroy`,
+  `tofu apply` and `tofu destroy`, which the upstream gate does not cover.
+- `Test-SquadClaudeConnection.ps1 -Clouds` lists loaded and skipped descriptors;
+  `-CliLogin` also explains a cloud binding.
+- Smoke tests for descriptors, both gates and the cloud server.
+
+### Compatibility
+
+- Cloud bindings are upstream `generic-mcp` bindings (`serverId` = cloud id), so
+  `connections.json` keeps the upstream schema and stays valid for HVE Squad in
+  GitHub Copilot. No upstream file is patched for this.
+
 ## [0.23.1-claude.8] - 2026-12-16
 
 ### Fixed

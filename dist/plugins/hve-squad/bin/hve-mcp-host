@@ -4,6 +4,7 @@
 # Starts a connection-bound MCP server for the plugin's .mcp.json.
 #
 #   hve-mcp-host ado
+#   hve-mcp-host cloud
 #
 # With HVE_SQUAD_ADO_BINDING set, it runs the upstream isolated host
 # (Invoke-SquadProviderAdapter.ps1 -Action launch-isolated-host). That host
@@ -11,8 +12,12 @@
 # credential variable, takes the namespace lease and starts
 # @azure-devops/mcp for exactly that organization.
 #
-# Without a binding it answers as an MCP server with no tools, so a session
-# without Azure DevOps shows no failed server and no extra tools.
+# With HVE_SQUAD_CLOUD_BINDING set to a generic-mcp binding, `cloud` starts the
+# MCP server that the cloud descriptor named by the binding's serverId describes
+# (Start-SquadCloudMcp.ps1). No cloud is built in.
+#
+# Without a binding each answers as an MCP server with no tools, so a session
+# without that connection shows no failed server and no extra tools.
 set -u
 
 stub() {
@@ -48,5 +53,14 @@ case "${1:-}" in
       -ConnectionBindingId "$binding" -SessionId "${HVE_SQUAD_SESSION_ID:-claude-$PPID}" \
       -Role "${HVE_SQUAD_ADO_ROLE:-backlog-executor}" -Operation read
     ;;
-  *) echo "usage: hve-mcp-host ado" >&2; exit 2 ;;
+  cloud)
+    binding="${HVE_SQUAD_CLOUD_BINDING:-}"
+    if [ -z "$binding" ]; then stub cloud HVE_SQUAD_CLOUD_BINDING; exit 0; fi
+    pwsh=$(command -v pwsh || command -v pwsh-preview || true)
+    if [ -z "$pwsh" ]; then echo "hve-mcp-host: PowerShell 7.4+ (pwsh) is required" >&2; exit 1; fi
+    exec "$pwsh" -NoProfile -NonInteractive -File "$root/skills/squad/scripts/Start-SquadCloudMcp.ps1" \
+      -ConnectionBindingId "$binding" -RepoRoot "${CLAUDE_PROJECT_DIR:-$PWD}" \
+      -SquadRoot "${HVE_SQUAD_ROOT:-.copilot-tracking/squad}" -Role "${HVE_SQUAD_CLOUD_ROLE:-}"
+    ;;
+  *) echo "usage: hve-mcp-host ado|cloud" >&2; exit 2 ;;
 esac
