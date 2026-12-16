@@ -16,6 +16,11 @@ profile-specific request to hve-squad:squad-coordinator and records:
   - squad turn count and handoff history (state.json, history/)
   - files changed in the repository
 
+Permissions: bypassPermissions is not used, because Claude Code keeps child sessions
+(for example a run started from the desktop app) out of it. Instead the run gets the
+plugin folder as an extra directory (--add-dir) and an explicit tool allowlist, in
+acceptEdits mode. Anything outside the list is refused and counted as a denial.
+
 Cloud CLIs are denied and get empty config directories, so no run can reach a real
 Azure subscription, GitHub account or Terraform state, even if you are signed in.
 
@@ -169,12 +174,14 @@ $summary = foreach ($p in $Profile) {
     $log = Join-Path $OutDir "$p.jsonl"
     $prompt = $requests[$p] + $suffix
     Write-Host "== $p ($Model, cap $MaxBudgetUsd USD) -> $log"
+    $allow = @('Read', 'Glob', 'Grep', 'Edit', 'MultiEdit', 'Write', 'NotebookEdit', 'Agent', 'Task', 'TodoWrite',
+        'Skill', 'WebFetch', 'WebSearch', 'Bash')
     $deny = @('Bash(az:*)', 'Bash(azd:*)', 'Bash(gh:*)', 'Bash(terraform:*)', 'Bash(tofu:*)', 'Bash(git push:*)')
     $started = Get-Date
     Push-Location $repo
     try {
         & claude -p $prompt --plugin-dir $PluginDir --agent hve-squad:squad-coordinator --model $Model `
-            --max-budget-usd $MaxBudgetUsd --permission-mode bypassPermissions --disallowedTools @deny `
+            --max-budget-usd $MaxBudgetUsd --permission-mode acceptEdits --add-dir $PluginDir --allowedTools @allow --disallowedTools @deny `
             --output-format stream-json --verbose 2>&1 | Set-Content $log
     } finally { Pop-Location }
     $minutes = [math]::Round(((Get-Date) - $started).TotalMinutes, 1)
@@ -182,6 +189,7 @@ $summary = foreach ($p in $Profile) {
     # Evaluate
     $events = Get-Content $log | ForEach-Object { try { $_ | ConvertFrom-Json -Depth 50 } catch { } }
     $result = $events | Where-Object type -EQ 'result' | Select-Object -Last 1
+    $initEvent = $events | Where-Object { $_.type -eq 'system' -and $_.subtype -eq 'init' } | Select-Object -First 1
     $agents = $events | Where-Object type -EQ 'assistant' | ForEach-Object { $_.message.content } |
         Where-Object { $_.type -eq 'tool_use' -and $_.name -in 'Agent', 'Task' } |
         ForEach-Object { $_.input.subagent_type }
@@ -195,6 +203,8 @@ $summary = foreach ($p in $Profile) {
     [pscustomobject]@{
         profile      = $p
         model        = $Model
+        permission   = $initEvent.permissionMode
+        denied       = @($result.permission_denials | ForEach-Object { "$($_.tool_name): $("$($_.tool_input.command)$($_.tool_input.file_path)")" } | Select-Object -First 15)
         stop         = if ($result) { $result.subtype } else { 'no-result' }
         isError      = [bool]$result.is_error
         costUsd      = [math]::Round([double]$result.total_cost_usd, 2)
@@ -210,8 +220,8 @@ $summary = foreach ($p in $Profile) {
     }
 }
 
-$summary | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $OutDir 'summary.json')
+@($summary) | ConvertTo-Json -Depth 6 -AsArray | Set-Content (Join-Path $OutDir 'summary.json')
 foreach ($r in $summary) {
-    Write-Host ('{0,-14} {1,-22} {2,6:N2} USD {3,5} min  turn {4}  denials {5}  {6}' -f $r.profile, $r.stop, $r.costUsd, $r.minutes, $r.squadTurn, $r.hookDenials, ($r.dispatched -join ' '))
+    Write-Host ('{0,-14} {1,-22} {2,6:N2} USD {3,5} min  turn {4}  hook {5}  perm {7}  {6}' -f $r.profile, $r.stop, $r.costUsd, $r.minutes, $r.squadTurn, $r.hookDenials, ($r.dispatched -join ' '), $r.denied.Count)
 }
 Write-Host "Total: $([math]::Round(($summary | Measure-Object costUsd -Sum).Sum, 2)) USD; details in $OutDir"
