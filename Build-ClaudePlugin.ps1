@@ -484,7 +484,11 @@ Edit-Exact 'Invoke-SquadProviderAdapter.ps1' `
                 $launchCommand = [string]$launch.launchSpec.command
 '@.TrimEnd()
 Edit-Exact 'Invoke-SquadProviderAdapter.ps1' '& $launchCommand @($launch.launchSpec.args)' '& $launchCommand @launchArgs'
-Copy-Item (Join-Path $adapter 'scripts/Test-SquadClaudeConnection.ps1') (Join-Path $plugin 'skills/squad/scripts')
+foreach ($f in 'Test-SquadClaudeConnection.ps1', 'Test-SquadClaudeAction.ps1', 'Start-SquadCloudMcp.ps1', 'SquadClaudeCloud.psm1') {
+    Copy-Item (Join-Path $adapter "scripts/$f") (Join-Path $plugin 'skills/squad/scripts')
+}
+# Cloud descriptors: none shipped, only the folder's README and a template.
+Copy-Item (Join-Path $adapter 'clouds') (Join-Path $plugin 'clouds') -Recurse
 
 # ---- 7. Hooks and helper --------------------------------------------------------
 foreach ($s in 'session-start-check', 'impactful-action-gate', 'state-write-guard') {
@@ -497,8 +501,14 @@ Copy-Item (Join-Path $adapter 'bin/squad-ps') (Join-Path $plugin 'bin')
 Copy-Item (Join-Path $adapter 'bin/hve-mcp-host') (Join-Path $plugin 'bin')
 Copy-Item (Join-Path $adapter 'hooks/hve-connection-gate.sh') (Join-Path $plugin 'hooks')
 Copy-Item (Join-Path $adapter 'hooks/hve-turn-guard.sh') (Join-Path $plugin 'hooks')
-# Connection-bound MCP server; without HVE_SQUAD_ADO_BINDING it has no tools.
-$mcp = [ordered]@{ mcpServers = [ordered]@{ ado = [ordered]@{ command = 'bash'; args = @('${CLAUDE_PLUGIN_ROOT}/bin/hve-mcp-host', 'ado') } } }
+Copy-Item (Join-Path $adapter 'hooks/hve-action-gate.sh') (Join-Path $plugin 'hooks')
+Copy-Item (Join-Path $adapter 'hooks/hve-clouds.sh') (Join-Path $plugin 'hooks')
+# Connection-bound MCP servers; without HVE_SQUAD_ADO_BINDING / HVE_SQUAD_CLOUD_BINDING
+# they have no tools. `cloud` starts whatever cloud descriptor the binding names.
+$mcp = [ordered]@{ mcpServers = [ordered]@{
+        ado   = [ordered]@{ command = 'bash'; args = @('${CLAUDE_PLUGIN_ROOT}/bin/hve-mcp-host', 'ado') }
+        cloud = [ordered]@{ command = 'bash'; args = @('${CLAUDE_PLUGIN_ROOT}/bin/hve-mcp-host', 'cloud') }
+    } }
 Write-Utf8 (Join-Path $plugin '.mcp.json') (($mcp | ConvertTo-Json -Depth 5) + "`n")
 # Plugin icon (adapter/make-icon.py draws it); the validator finds it at this path.
 Copy-Item (Join-Path $adapter 'icon.png') (Join-Path $plugin '.claude-plugin/icon.png')
@@ -506,6 +516,7 @@ $hook = { param($ev, $stem) [ordered]@{ type = 'command'; command = "bash `"`${C
 $gate = [ordered]@{ type = 'command'; command = "bash `"`${CLAUDE_PLUGIN_ROOT}/hooks/hve-rules-gate.sh`""; timeout = 10 }
 $turnGuard = [ordered]@{ type = 'command'; command = "bash `"`${CLAUDE_PLUGIN_ROOT}/hooks/hve-turn-guard.sh`""; timeout = 10 }
 $connGate = [ordered]@{ type = 'command'; command = "bash `"`${CLAUDE_PLUGIN_ROOT}/hooks/hve-connection-gate.sh`""; timeout = 30 }
+$actionGate = [ordered]@{ type = 'command'; command = "bash `"`${CLAUDE_PLUGIN_ROOT}/hooks/hve-action-gate.sh`""; timeout = 30 }
 $hooks = [ordered]@{
     hooks = [ordered]@{
         SessionStart = @(
@@ -514,6 +525,7 @@ $hooks = [ordered]@{
         )
         PreToolUse   = @(
             [ordered]@{ matcher = 'Bash|PowerShell'; hooks = @(& $hook 'PreToolUse' 'impactful-action-gate') }
+            [ordered]@{ matcher = 'Bash|PowerShell'; hooks = @($actionGate) }
             [ordered]@{ matcher = 'Write|Edit'; hooks = @(& $hook 'PreToolUse' 'state-write-guard') }
             [ordered]@{ matcher = 'Write|Edit|MultiEdit|NotebookEdit'; hooks = @($gate) }
             [ordered]@{ matcher = 'Bash|mcp__.*'; hooks = @($connGate) }
@@ -546,7 +558,7 @@ $licenseExpr = (@('MIT') + @($spdx)) -join ' AND '
 $manifest = [ordered]@{
     name        = 'hve-squad'
     version     = $version
-    description = 'Unofficial Claude Code port of HVE Squad (microsoft/hve-squad): a coordinator that casts a squad from eleven profiles (default, full, security, design, accessibility, architecture, azure, modernization, compliance, operations, product), gated Research-Plan-Implement-Review, and squad state under .copilot-tracking/squad/. All thirteen packs; their skills install with APM (--target claude), external agents are converted for Claude Code on install. Squad agents reach Azure DevOps, Azure and GitHub through connection bindings, not the user''s own logins.'
+    description = 'Unofficial Claude Code port of HVE Squad (microsoft/hve-squad): a coordinator that casts a squad from eleven profiles (default, full, security, design, accessibility, architecture, azure, modernization, compliance, operations, product), gated Research-Plan-Implement-Review, and squad state under .copilot-tracking/squad/. All thirteen packs; their skills install with APM (--target claude), external agents are converted for Claude Code on install. Squad agents reach Azure DevOps, Azure, GitHub and clouds described by cloud descriptors through connection bindings, not the user''s own logins.'
     author      = [ordered]@{ name = $publisher }
     homepage    = if ($port.repository) { "$($port.repository)" } else { 'https://github.com/microsoft/hve-squad' }
     license     = $licenseExpr
@@ -617,6 +629,13 @@ $($licenseRows -join "`n")
   the binding's own credential (Invoke-SquadProviderAdapter.ps1 patched);
   agents use it as mcp__plugin_hve-squad_ado__*. The hooks/hve-connection-gate.sh
   hook keeps squad agents on their bindings for MCP calls and az/azd/gh.
+* Clouds: no cloud beyond upstream's is built in. Port-format cloud descriptors
+  (clouds/README.md) tell hve-connection-gate which CLIs belong to a cloud and how
+  to isolate them, tell hooks/hve-action-gate.sh which commands are impactful, and
+  tell the `cloud` MCP server (bin/hve-mcp-host cloud) what to start. Bindings for
+  such clouds are ordinary upstream generic-mcp bindings; connections.json keeps the
+  upstream schema. hve-action-gate also asks before terraform destroy and OpenTofu
+  apply/destroy, which the upstream impactful-action-gate does not cover.
 * Turn completion: the hooks/hve-turn-guard.sh hook makes the coordinator
   write each handoff from a payload file and prove it with
   Test-SquadTurnCompletion.ps1 before it finishes (coordinator-runtime.md,

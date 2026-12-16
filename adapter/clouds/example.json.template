@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "example",
+  "displayName": "Example Cloud",
+  "cli": {
+    "commands": ["examplectl"],
+    "readPattern": "^(?:\\S+\\s+)?(?:list|show|get|describe|status|version|help)\\b",
+    "impactfulPattern": "\\b(?:delete|destroy|deploy|apply|purge)\\b",
+    "isolation": {
+      "env": { "EXAMPLECTL_CONFIG_DIR": "{bindingDir}/examplectl" },
+      "unset": ["EXAMPLECTL_PROFILE"],
+      "credentialEnv": "EXAMPLECTL_TOKEN"
+    }
+  },
+  "mcp": {
+    "command": "example-mcp",
+    "args": ["--stdio"],
+    "env": {
+      "EXAMPLE_MCP_NAMESPACE": "{target.endpointNamespace}",
+      "EXAMPLE_MCP_SCOPE": "{target.targetScope}"
+    },
+    "credentialEnv": "EXAMPLE_MCP_TOKEN",
+    "readOnlyToolPattern": "^(?:get|list|describe|search)_"
+  },
+  "impactfulPatterns": []
+}

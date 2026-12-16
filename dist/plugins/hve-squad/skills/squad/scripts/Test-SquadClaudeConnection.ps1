@@ -12,13 +12,22 @@
       re-resolves the binding named in HVE_SQUAD_ADO_BINDING for the calling agent's
       squad roles, then checks the call with the upstream invocation validator
       (operation allowed, explicit project equal to the bound project, and so on).
-    * Bash command running az, azd or gh: resolves the binding for the agent's roles
-      and provider. With a binding the command is rewritten to use that binding's own
-      CLI configuration folder (and, for gh, the binding's token); without one the
-      user is asked, or the command is turned away, as HVE_SQUAD_CLI_GATE says.
+    * MCP call to the plugin's cloud server (mcp__plugin_hve-squad_cloud__*): re-resolves
+      the generic-mcp binding named in HVE_SQUAD_CLOUD_BINDING for the calling agent's
+      roles and checks the call with the upstream invocation validator. Read or write
+      comes from the cloud descriptor's mcp.readOnlyToolPattern (no pattern: write).
+    * Bash command running az, azd or gh, or a program a cloud descriptor lists under
+      cli.commands: resolves the binding for the agent's roles and provider (for a
+      described cloud: a generic-mcp binding whose serverId is the cloud id). With a
+      binding the command is rewritten to use that binding's own CLI configuration
+      (and credential); without one the user is asked, or the command is turned away,
+      as HVE_SQUAD_CLI_GATE says.
 
     The agent's squad roles come from the roster catalog and, when a squad exists,
     team.md: every role whose primary or alternate agent is the calling agent.
+
+    With -Clouds it lists the cloud descriptors it finds, where they come from, and
+    every descriptor it skipped with the reason.
 
     With -CliLogin <bindingId> it prints the binding's own CLI folder and how to sign
     in there once (Azure) or which variable holds the token (GitHub).
@@ -27,6 +36,7 @@
 param(
     [string]$InputJson,
     [string]$CliLogin,
+    [switch]$Clouds,
     [string]$RepoRoot
 )
 $ErrorActionPreference = 'Stop'
@@ -35,6 +45,7 @@ $scriptRoot = $PSScriptRoot
 Import-Module (Join-Path $scriptRoot 'SquadCoordinator.psm1') -Force
 Import-Module (Join-Path $scriptRoot 'SquadConnectionBinding.psm1') -Force
 Import-Module (Join-Path $scriptRoot 'SquadProviderAdapter.psm1') -Force
+Import-Module (Join-Path $scriptRoot 'SquadClaudeCloud.psm1') -Force
 
 function Out-Decision([string]$Decision, [string]$Reason, [string]$Command) {
     $o = [ordered]@{ hookEventName = 'PreToolUse' }
@@ -72,10 +83,11 @@ function Get-AgentRoles([string]$Identity, [string]$RepoRoot, [string]$SquadRoot
     $roles.ToArray()
 }
 
-function Resolve-ForRoles([string[]]$Roles, [hashtable]$Query) {
+function Resolve-ForRoles([string[]]$Roles, [hashtable]$Query, [string[]]$Bindings = @('')) {
     $last = $null
-    foreach ($r in $Roles) {
-        $res = Resolve-SquadConnectionBindingInternal @Query -Role $r
+    foreach ($b in $Bindings) { foreach ($r in $Roles) {
+        $q = $Query.Clone(); if ($b) { $q['RequestedConnectionBinding'] = $b }
+        $res = Resolve-SquadConnectionBindingInternal @q -Role $r
         if ($res.status -eq 'resolved' -and $null -ne $res.snapshot) {
             # The upstream resolver skips the role check for an empty role; without a
             # squad role only a binding open to every role ("*") applies.
@@ -84,8 +96,15 @@ function Resolve-ForRoles([string[]]$Roles, [hashtable]$Query) {
                 errors = @("The agent holds no squad role and binding '$($res.snapshot.bindingId)' is limited to roles: $(@($res.snapshot.allowedRoles) -join ', ').") }
         }
         $last = $res
-    }
+    } }
     $last
+}
+
+# Bindings for a described cloud: upstream generic-mcp bindings whose serverId is the cloud id.
+function Get-CloudBindingIds([string]$CloudId, [string]$RepoRoot, [string]$SquadRoot) {
+    $inv = Get-SquadConnectionInventorySummary -RepoRoot $RepoRoot -SquadRoot $SquadRoot
+    @($inv.bindings | Where-Object { [string]$_.provider -ceq 'generic-mcp' -and [string]$_.serverId -ceq $CloudId } |
+        ForEach-Object { [string]$_.bindingId })
 }
 
 # Azure DevOps MCP 2.8 tool names: reads start with get/list/search/query or are
@@ -135,12 +154,38 @@ function Get-CliPrefix($Snapshot) {
     }
 }
 
+if ($Clouds) {
+    $root = if ($RepoRoot) { $RepoRoot } elseif ($env:CLAUDE_PROJECT_DIR) { $env:CLAUDE_PROJECT_DIR } else { (Get-Location).ProviderPath }
+    $loaded = Get-SquadCloudDescriptors $root
+    [ordered]@{
+        clouds  = @($loaded.Clouds | ForEach-Object { [ordered]@{ id = $_.Id; source = $_.Source; path = $_.Path
+                    cli = [bool]$_.Descriptor['cli']; mcp = [bool]$_.Descriptor['mcp'] } })
+        skipped = @($loaded.Errors)
+    } | ConvertTo-Json -Depth 5
+    exit 0
+}
+
 if ($CliLogin) {
     $root = if ($RepoRoot) { $RepoRoot } elseif ($env:CLAUDE_PROJECT_DIR) { $env:CLAUDE_PROJECT_DIR } else { (Get-Location).ProviderPath }
     $res = Resolve-SquadConnectionBindingInternal -RepoRoot $root -SquadRoot $(if ($env:HVE_SQUAD_ROOT) { $env:HVE_SQUAD_ROOT } else { '.copilot-tracking/squad' }) `
         -RequestedConnectionBinding $CliLogin -OverrideSource interactive -SessionId 'claude-gate'
     if ($res.status -ne 'resolved') { Write-Error "Binding '$CliLogin': $($res.reasonCode) $(@($res.errors) -join ' ')"; exit 1 }
     $snap = $res.snapshot
+    if ($snap.provider -eq 'generic-mcp') {
+        $cloud = @((Get-SquadCloudDescriptors $root).Clouds | Where-Object { $_.Id -ceq [string]$snap.serverId })
+        if (-not $cloud.Count -or -not $cloud[0].Descriptor['cli']) { Write-Error "Binding '$CliLogin' is for '$($snap.serverId)', and no cloud descriptor with a cli section has that id."; exit 1 }
+        $c = $cloud[0].Descriptor['cli']
+        $iso = $c['isolation']
+        $lines = [Collections.Generic.List[string]]::new()
+        $lines.Add("Binding '$CliLogin' ($($snap.serverId), $($snap.target.endpointNamespace) / $($snap.target.targetScope)): squad agents run $(@($c['commands']) -join ', ') with")
+        if ($iso -and $iso['env']) { foreach ($k in $iso['env'].Keys) { $lines.Add("  $k=$(Expand-SquadCloudTemplate $iso['env'][$k] $snap)") } }
+        if ($iso -and $iso['credentialEnv']) { $lines.Add("  $($iso['credentialEnv']) taken from the variable $(Get-SquadCloudCredentialVariable $snap)") }
+        if (-not $iso) { $lines.Add('  no isolation: the descriptor has no cli.isolation section, so the CLI uses your own login.') }
+        $lines.Add("Sign in there once, in your own terminal, with an identity limited to this target, or set the credential variable")
+        $lines.Add("in the environment Claude Code starts in.")
+        $lines -join "`n"
+        exit 0
+    }
     $prefix = Get-CliPrefix $snap
     if (-not $prefix) { Write-Error "Binding '$CliLogin' is for provider '$($snap.provider)'; only azure and github bindings have a CLI folder."; exit 1 }
     $dir = Split-Path ([regex]::Match($prefix, "='(?<d>[^']+)'").Groups['d'].Value)
@@ -199,12 +244,47 @@ try {
         exit 0
     }
 
+    if ($toolName -like 'mcp__plugin_hve-squad_cloud__*') {
+        $tool = $toolName.Substring('mcp__plugin_hve-squad_cloud__'.Length)
+        $binding = [string]$env:HVE_SQUAD_CLOUD_BINDING
+        if (-not $binding) { Out-Decision 'deny' 'No cloud binding is selected (HVE_SQUAD_CLOUD_BINDING is empty). Tell the user; do not use another way to reach the cloud.' }
+        $first = Resolve-SquadConnectionBindingInternal @base -RequestedConnectionBinding $binding -Provider 'generic-mcp' -Operation 'read'
+        $cloudId = if ($first.snapshot) { [string]$first.snapshot.serverId } else { '' }
+        $cloud = @((Get-SquadCloudDescriptors $repoRoot).Clouds | Where-Object { $_.Id -ceq $cloudId })
+        $pattern = if ($cloud.Count -and $cloud[0].Descriptor['mcp']) { [string]$cloud[0].Descriptor['mcp']['readOnlyToolPattern'] } else { '' }
+        $op = if ($pattern -and $tool -match $pattern) { 'read' } else { 'write' }
+        $res = Resolve-ForRoles $tryRoles ($base + @{ Provider = 'generic-mcp'; Operation = $op; RequestedConnectionBinding = $binding })
+        if ($null -eq $res -or $res.status -ne 'resolved') {
+            Out-Decision 'deny' ("Cloud binding '{0}' does not allow {1} for {2} (roles: {3}): {4} {5}" -f $binding, $op, $who, $roleText, $res.reasonCode, (@($res.errors) -join ' '))
+        }
+        $check = Test-SquadProviderInvocation -Snapshot $res.snapshot -ToolName $tool -Operation $op -ToolParameters $toolInput
+        if ($check.status -ne 'ok') {
+            Out-Decision 'deny' ("Call rejected by binding '{0}' ({1}): {2} Stay inside the bound target." -f $binding, $check.reasonCode, (@($check.errors) -join ' '))
+        }
+        exit 0
+    }
+
     if ($toolName -eq 'Bash') {
         $command = [string]$toolInput['command']
         $tools = @([regex]::Matches($command, '(?:^|[;&|(`]|\$\(|\bsudo\s+|\benv\s+|\bexec\s+|\btime\s+|\bxargs\s+)\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?<t>az|azd|gh)(?=\s|$)') |
                 ForEach-Object { $_.Groups['t'].Value } | Select-Object -Unique)
-        if (-not $tools.Count) { exit 0 }
+        # Programs of described clouds, with the arguments that follow each use.
+        $cloudUses = @(foreach ($c in (Get-SquadCloudDescriptors $repoRoot).Clouds) {
+                if (-not $c.Descriptor['cli']) { continue }
+                $segs = @(foreach ($p in @($c.Descriptor['cli']['commands'])) { Get-SquadCloudCommandSegments $command $p })
+                if ($segs.Count) { [pscustomobject]@{ Cloud = $c; Segments = $segs } }
+            })
+        if (-not $tools.Count -and -not $cloudUses.Count) { exit 0 }
         $prefix = ''; $missing = [Collections.Generic.List[string]]::new()
+        foreach ($u in $cloudUses) {
+            $read = [string]$u.Cloud.Descriptor['cli']['readPattern']
+            $op = if ($read -and -not @($u.Segments | Where-Object { $_ -notmatch $read }).Count) { 'read' } else { 'write' }
+            $ids = @(Get-CloudBindingIds $u.Cloud.Id $repoRoot $squadRoot)
+            $res = if ($ids.Count) { Resolve-ForRoles $tryRoles ($base + @{ Provider = 'generic-mcp'; Operation = $op }) $ids } else { $null }
+            if ($null -ne $res -and $res.status -eq 'resolved') { $prefix += Get-SquadCloudCliPrefix $u.Cloud $res.snapshot; continue }
+            $why = if ($res) { "$($res.reasonCode): $(@($res.errors) -join ' ')" } else { "no generic-mcp binding with serverId '$($u.Cloud.Id)'" }
+            $missing.Add("$($u.Cloud.Id) $op ($why)")
+        }
         foreach ($provider in @($tools | ForEach-Object { if ($_ -eq 'gh') { 'github' } else { 'azure' } } | Select-Object -Unique)) {
             $op = (@($tools | Where-Object { ($provider -eq 'github') -eq ($_ -eq 'gh') } | ForEach-Object { Get-CliOperation $_ $command }) -contains 'write') ? 'write' : 'read'
             $res = Resolve-ForRoles $tryRoles ($base + @{ Provider = $provider; Operation = $op })
@@ -214,7 +294,7 @@ try {
         }
         if ($missing.Count) {
             $policy = if ($env:HVE_SQUAD_CLI_GATE) { $env:HVE_SQUAD_CLI_GATE.ToLowerInvariant() } else { 'ask' }
-            $reason = "Squad agent $who (roles: $roleText) has no connection binding for $($missing -join '; '). The command would run with the user's own az/gh login."
+            $reason = "Squad agent $who (roles: $roleText) has no connection binding for $($missing -join '; '). The command would run with the user's own login."
             if ($policy -eq 'deny') { Out-Decision 'deny' "$reason Bindings are set up with hve-squad:squad-connection-setup." }
             if ($policy -eq 'ask') { Out-Decision 'ask' $reason $(if ($prefix) { $prefix + $command }) }
         }
