@@ -7,14 +7,13 @@ Versions follow `<upstream version>-claude.<port revision>`.
 ### Changed
 
 - Cost now comes from Claude Code's own OpenTelemetry export instead of the
-  ledger's Copilot estimates. Host notes tell every agent never to pass
-  `-SessionLog` (no Copilot session logs exist here) and never to report the
-  ledger's `Est. Cost` as the run's cost; the coordinator points users to
-  `claude_code.cost.usage` by `agent.name`, launch tags in
+  ledger's Copilot estimates. Host notes keep the ledger and usage scripts
+  running as documented (they find no Copilot session logs and fall back to
+  estimates, which is not a failure) but tell every agent never to report the
+  estimated cost or credits as the run's cost. The coordinator points users
+  to `claude_code.cost.usage` by `agent.name`, launch tags in
   `OTEL_RESOURCE_ATTRIBUTES`, or `/cost`. Telemetry stays opt-in: the plugin
   sets no telemetry variables.
-- Model routing is described as fixed by the host, as in Copilot, rather
-  than as a missing feature.
 
 ### Added
 

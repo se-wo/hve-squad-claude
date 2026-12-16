@@ -98,9 +98,8 @@ Squad-Ledger sind Schätzungen nach Copilot-Preisen, keine Kosten.
 
 ## Nicht enthalten
 
-`cost-ceiling`, Federation, Connectoren, Watch Mode, Squad Studio. Modellrouting
-(`ranked|economy|manual`) entfällt, weil Claude Code das Modell eines Subagenten festlegt,
-wie Copilot auch. Rules werden nicht eingeblendet wie in
+`routing=ranked|economy|manual`, `cost-ceiling`, Federation, Connectoren, Watch Mode,
+Squad Studio. Rules werden nicht eingeblendet wie in
 Copilot: Der Hook weist eine Änderung ab, bis der Agent die passenden Rules gelesen hat.
 
 Lizenzen: überwiegend MIT; 28 Skills stehen ganz oder teilweise unter CC BY, CC BY-SA,

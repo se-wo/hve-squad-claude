@@ -27,27 +27,29 @@ mechanics and the rules above for everything else.
 * **Skills.** Activate the squad skill with the Skill tool as
   `hve-squad:squad`. Its references resolve relative to that skill's base
   directory, which the Skill tool reports.
-* **Model routing.** Claude Code takes each subagent's model from its agent
-  definition, just as Copilot does, so this port runs with `routing=off`.
-  Never pass a `model` argument to the Agent tool. If the user asks for
-  `ranked`, `economy` or `manual`, explain that the host fixes the model and
-  continue with `off`.
+* **Model routing.** This port supports only `routing=off`. Never pass a
+  `model` argument to the Agent tool. If the user asks for `ranked`, `economy`
+  or `manual`, say that this port does not support it yet and continue with
+  `off`.
 * **Session model.** Pass `-SessionModel auto` unless the user named the exact
   model id of this session. `auto` belongs only to that planning parameter:
   never write it into handoff or history payloads. Because this port never
   passes a model, leave `passedModel` out of every consumption record and
   record the model as `unknown` with `model_source` `unresolved`.
-* **Usage records.** Claude Code writes no Copilot session logs, so never pass
-  `-SessionLog` to the ledger scripts. The ledger's `Est. Cost` and
-  `Est. Credits` come from Copilot rate tables and are bookkeeping, not what
-  the run cost: never report them as the run's cost. Real cost and tokens come
-  from Claude Code's own OpenTelemetry export, which the user turns on and
-  points at a backend of their choice (`CLAUDE_CODE_ENABLE_TELEMETRY=1`).
-  Its `claude_code.cost.usage` and `claude_code.token.usage` metrics carry
-  `agent.name` per subagent (real names need `OTEL_LOG_TOOL_DETAILS=1`) and
-  any tags the user set at launch in `OTEL_RESOURCE_ATTRIBUTES`. When the
-  user asks what a run cost, point them there or to `/cost`. Never set,
-  change or suggest writing telemetry variables into the repository.
+* **Usage records.** Claude Code writes no Copilot session logs. Run the
+  ledger and usage scripts as the squad procedure says (including
+  `-SessionLog auto`); they find no native records and keep their visible
+  estimate fallback. Do not treat that as a failure. The ledger's
+  `Est. Cost` and `Est. Credits` come from Copilot rate tables: never report
+  them as what the run cost. Real cost and tokens come from Claude Code's own
+  OpenTelemetry export, which the user turns on and points at a backend of
+  their choice (`CLAUDE_CODE_ENABLE_TELEMETRY=1`). Its
+  `claude_code.cost.usage` and `claude_code.token.usage` metrics carry
+  `plugin.name`, `agent.name` per subagent (real names need
+  `OTEL_LOG_TOOL_DETAILS=1`) and any tags the user set at launch in
+  `OTEL_RESOURCE_ATTRIBUTES`. When the user asks what a run cost, point them
+  there or to `/cost`. Never set, change or suggest writing telemetry
+  variables into the repository.
 * **Questions.** Put confirmation and clarification questions to the user with
   the AskUserQuestion tool where it is available, one decision per question,
   and wait for the answer.

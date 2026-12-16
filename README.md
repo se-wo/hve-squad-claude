@@ -282,7 +282,8 @@ Einschalten in der Shell oder in `~/.claude/settings.json` (`env`), zum Beispiel
 ```bash
 export CLAUDE_CODE_ENABLE_TELEMETRY=1
 export OTEL_METRICS_EXPORTER=otlp            # oder console zum Ausprobieren
-export OTEL_EXPORTER_OTLP_ENDPOINT=https://dein-collector:4317
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+export OTEL_EXPORTER_OTLP_ENDPOINT=https://dein-collector:4318   # gRPC: Protokoll grpc, Port 4317
 export OTEL_LOG_TOOL_DETAILS=1               # echte Agentennamen statt "custom"
 ```
 
@@ -313,7 +314,8 @@ Start-Tags standen auf jeder Serie.
 Der Verbrauchs-Ledger des Squads (`consumption.md`) bleibt als Buchführung über die Dispatches
 erhalten. Seine Spalten `Est. Cost` und `Est. Credits` rechnet er mit Copilot-Preistabellen; sie
 sind keine Kosten. Die Copilot-Sitzungsprotokolle, aus denen Upstream echte Werte liest, gibt es
-in Claude Code nicht, deshalb nutzen die Agenten `-SessionLog` nicht.
+in Claude Code nicht; die Skripte finden mit `-SessionLog auto` nichts und bleiben bei der
+Schätzung. Das ist erwartet und kein Fehler.
 
 Quelle: [Claude Code Monitoring](https://code.claude.com/docs/en/monitoring-usage).
 
@@ -362,9 +364,9 @@ Ablauf und sind nur bedingt vergleichbar.
   Dispatch-Plan und der Start der umgebauten AWS-Agenten.
 - Rules werden über den Hook durchgesetzt, nicht eingeblendet: Ein Agent schreibt eine
   passende Datei erst, nachdem er die Rules gelesen hat. Bash-Schreibzugriffe prüft der Hook nicht.
-- Modellrouting (`ranked`/`economy`/`manual`) entfällt: Claude Code legt das Modell eines
-  Subagenten über seine Definition fest, genau wie Copilot. Der Port läuft mit `routing=off`.
-- Kein Kostendeckel, keine Federation, keine Connectoren, kein Watch Mode.
+- Kein Modellrouting (`ranked`/`economy`/`manual`), kein Kostendeckel, keine Federation,
+  keine Connectoren, kein Watch Mode. Upstream übergibt beim Dispatch ein Modell; das
+  Agent-Tool von Claude Code könnte das auch (`model`), der Port nutzt es noch nicht.
 - Kosten kommen aus der Telemetrie von Claude Code, nicht aus dem Ledger. Dessen Schätzwerte
   beruhen auf Copilot-Preisen und lagen im Testlauf bei etwa 7,39 $ statt tatsächlich 0,82 $.
   Siehe [Kosten und Telemetrie](#kosten-und-telemetrie).
