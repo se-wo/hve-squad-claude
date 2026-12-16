@@ -43,7 +43,11 @@ z. B. `Füge dem Login-Formular Eingabevalidierung hinzu, mit Tests` oder mit
   `hve-rules` (die Copilot-Rules von HVE Core)
 - Hooks: Freigabe-Haltepunkt vor `git push`, Deploy, Merge usw.; Schutz der
   append-only-Dateien des Squad-States; Statushinweis beim Sitzungsstart;
-  `hve-rules-gate`, das vor dem Schreiben einer Datei die passenden Rules lesen lässt
+  `hve-rules-gate`, das vor dem Schreiben einer Datei die passenden Rules lesen lässt;
+  `hve-connection-gate`, das Squad-Agenten bei MCP-Aufrufen und bei `az`, `azd` und `gh` an
+  ihre Verbindungsbindung hält
+- MCP-Server `ado` (Azure DevOps), der nur für eine gewählte Verbindungsbindung läuft und
+  sonst keine Werkzeuge hat
 - `squad-ps`: Hilfsbefehl, der die Squad-PowerShell-Skripte startet
 - Alle 13 Packs (`aks`, `aws`, `power-platform`, `fabric`, `foundry` usw.) als Profil-Ergänzung
 

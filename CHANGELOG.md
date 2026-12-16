@@ -2,6 +2,22 @@
 
 Versions follow `<upstream version>-claude.<port revision>`.
 
+## [0.23.1-claude.6] - 2026-12-16
+
+### Changed
+
+- Host notes tell agents that upstream instructions for `.vscode/mcp.json`
+  (for example `skills/squad/mcp.template.json`) describe the Copilot host,
+  and how a binding is activated in Claude Code instead.
+- Plugin README lists the `hve-connection-gate` hook and the `ado` MCP server
+  under "Enthalten"; plugin and marketplace descriptions mention connection
+  bindings; `SECURITY.md` covers the connection gate.
+
+### Added
+
+- Smoke test checks that the hand-written READMEs match the build: agent and
+  skill counts, the port's own hooks, and the bundled MCP servers.
+
 ## [0.23.1-claude.5] - 2026-12-15
 
 ### Added

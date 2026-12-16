@@ -252,5 +252,19 @@ check "connection gate: CLI login help names the binding's folder" \
   "squad-ps Test-SquadClaudeConnection.ps1 -CliLogin azure-dev -RepoRoot \"$full\" | grep -q \"AZURE_CONFIG_DIR='$work/cli/azure-dev-\""
 unset HVE_SQUAD_ADO_BINDING
 
+# 9. Hand-written docs match the build: counts, own hooks, bundled MCP servers
+na=$(ls "$plugin"/agents/*.agent.md | wc -l); ns=$(ls -d "$plugin"/skills/*/ | wc -l)
+check "docs: plugin README counts $na agents and $ns skills" \
+  "grep -q -- \"- $na Agenten\" \"$plugin/README.md\" && grep -q -- \"- $ns Skills\" \"$plugin/README.md\""
+check "docs: repo README counts $na agents and $((ns - 1)) upstream skills" \
+  "grep -q \"alle $na Agenten und $((ns - 1)) Skills\" \"$here/README.md\""
+for h in $(jq -r '.. | .command? // empty' "$plugin/hooks/hooks.json" | grep -o 'hooks/hve-[a-z-]*\.sh' | sort -u); do
+  n="$(basename "$h" .sh)"
+  check "docs: hook $n described in both READMEs" "grep -q \"$n\" \"$plugin/README.md\" && grep -q \"$n\" \"$here/README.md\""
+done
+for m in $(jq -r '.mcpServers | keys[]' "$plugin/.mcp.json"); do
+  check "docs: MCP server $m described in the plugin README" "grep -q \"MCP-Server \\\`$m\\\`\" \"$plugin/README.md\""
+done
+
 echo "----"; echo "passed $pass, failed $fail"
 [ "$fail" -eq 0 ]

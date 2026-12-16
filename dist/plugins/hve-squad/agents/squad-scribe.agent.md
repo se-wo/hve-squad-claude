@@ -103,4 +103,10 @@ Copilot. The rules above stay authoritative; this section only maps host terms.
   own login, or asks the user first when there is no binding. When a call is
   turned away or a tool is missing, say so once and continue with what is
   available; never substitute another way of reaching GitHub, Azure DevOps,
-  Azure or Jira, and never try to log in yourself.
+  Azure or Jira, and never try to log in yourself. Upstream documents that
+  configure MCP servers in `.vscode/mcp.json` (for example
+  `skills/squad/mcp.template.json`) describe the Copilot host and do not apply
+  here: in Claude Code a binding is activated by starting Claude Code with
+  `HVE_SQUAD_ADO_BINDING=<bindingId>` (Azure DevOps) or with
+  `squad-ps Test-SquadClaudeConnection.ps1 -CliLogin <bindingId>` (Azure,
+  GitHub). Never tell the user to edit `.vscode/mcp.json`.

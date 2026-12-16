@@ -536,7 +536,7 @@ $licenseExpr = (@('MIT') + @($spdx)) -join ' AND '
 $manifest = [ordered]@{
     name        = 'hve-squad'
     version     = $version
-    description = 'Unofficial Claude Code port of HVE Squad (microsoft/hve-squad): a coordinator that casts a squad from eleven profiles (default, full, security, design, accessibility, architecture, azure, modernization, compliance, operations, product), gated Research-Plan-Implement-Review, and squad state under .copilot-tracking/squad/. All thirteen packs; their skills install with APM (--target claude), external agents are converted for Claude Code on install.'
+    description = 'Unofficial Claude Code port of HVE Squad (microsoft/hve-squad): a coordinator that casts a squad from eleven profiles (default, full, security, design, accessibility, architecture, azure, modernization, compliance, operations, product), gated Research-Plan-Implement-Review, and squad state under .copilot-tracking/squad/. All thirteen packs; their skills install with APM (--target claude), external agents are converted for Claude Code on install. Squad agents reach Azure DevOps, Azure and GitHub through connection bindings, not the user''s own logins.'
     author      = [ordered]@{ name = $publisher }
     homepage    = if ($port.repository) { "$($port.repository)" } else { 'https://github.com/microsoft/hve-squad' }
     license     = $licenseExpr
@@ -547,7 +547,7 @@ Write-Utf8 (Join-Path $plugin '.claude-plugin/plugin.json') (($manifest | Conver
 $market = [ordered]@{
     name    = $MarketplaceName
     owner   = [ordered]@{ name = $publisher }
-    description = 'Unofficial Claude Code conversion of HVE Squad (microsoft/hve-squad): all eleven profiles and thirteen packs.'
+    description = 'Unofficial Claude Code conversion of HVE Squad (microsoft/hve-squad): all eleven profiles and thirteen packs; squad agents work through connection bindings.'
     plugins = @([ordered]@{
             name        = 'hve-squad'
             source      = "./$pluginSource"
