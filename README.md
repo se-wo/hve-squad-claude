@@ -281,7 +281,8 @@ Mit `claude -p`, Sonnet und vorher angelegtem Squad, je in einem kleinen Testrep
 | `security` | `auth.py` härten (MD5, Vergleich ohne konstante Zeit, Path Traversal) | Researcher, Lead, Implementor, Reviewer, Nacharbeit, zweites Review | scrypt mit PBKDF2-Fallback, `compare_digest`, Namens-Allowlist; 56 Tests grün | 3,56 $ |
 | `security` | Prüfung gegen die OWASP Top 10 ohne Codeänderung | Researcher, Lead, Security Planner, Reviewer | 16 Befunde, darunter alle 8 eingebauten Schwachstellen; Review „Pass-With-Findings“; Repo unverändert | 2,01 $ |
 | `default` (mit `hve-turn-guard`) | `subtract` mit Test, Modus `autopilot` | Researcher, Lead, Implementor, Reviewer | alle vier Handoffs aus Payload-Dateien, jeder Zug mit `Test-SquadTurnCompletion` nachgewiesen; Tests grün | 1,49 $ |
-| `product` (mit `hve-turn-guard`) | PRD und Work Items für Fälligkeitsdaten und Erinnerungen, ohne Codeänderung | Researcher, Lead, PRD Builder, Functional Planner, Reviewer, dann Nacharbeit von PRD Builder und Functional Planner | PRD 0.2.0 und 29 Work Items mit Index; Review „Fail“ mit 10 Befunden (u. a. fehlender Abschnitt zu Abhängigkeiten), danach nachgearbeitet, aber nicht erneut geprüft; alle 7 Züge nachgewiesen; Code unverändert | 5,29 $ |
+| `product` (claude.7) | PRD und Work Items für Fälligkeitsdaten und Erinnerungen, ohne Codeänderung | Researcher, Lead, PRD Builder, Functional Planner, Reviewer, dann Nacharbeit von PRD Builder und Functional Planner | PRD 0.2.0 und 29 Work Items mit Index; Review „Fail“ mit 10 Befunden (u. a. fehlender Abschnitt zu Abhängigkeiten), danach nachgearbeitet, aber nicht erneut geprüft; alle 7 Züge nachgewiesen; Code unverändert | 5,29 $ |
+| `product` (claude.8) | derselbe Auftrag | PRD Builder, PRD Quality Reviewer, Functional Planner; Researcher und Lead hat der Koordinator übersprungen, weil nichts zu implementieren war | PRD 0.1.0 und 54 Work Items; Prüfung „Ready-With-Gaps“ mit 16 Befunden, alle als Work Items übernommen; fünf Entscheidungen offen für Menschen; alle 3 Züge nachgewiesen; Code unverändert | 3,63 $ |
 
 Beim ersten Security-Lauf hat der Lead den Auftrag als Implementierung geplant und den
 Security Planner nicht beauftragt. Das Assessment im zweiten Lauf hat ihn angesprochen.
@@ -298,6 +299,10 @@ Im `product`-Lauf hat der Koordinator Handoff und Nachweis in einem Befehl verke
 Handoff erkannt und das Beenden fünfmal unnötig blockiert; der Koordinator hat den Nachweis
 dann jeweils einzeln wiederholt. Seit `0.23.1-claude.8` wertet der Hook beide Teile aus und
 gibt einen Zug erst frei, wenn der Nachweis `verified: true` meldet.
+Im zweiten `product`-Lauf mit `0.23.1-claude.8` hat der Koordinator wieder verkettet; der
+Hook hat beide Nachweise erkannt und nicht blockiert. Welche Agenten ein Lauf nutzt,
+entscheidet der Koordinator jedes Mal neu, deshalb unterscheiden sich die beiden Läufe im
+Ablauf und sind nur bedingt vergleichbar.
 
 ## Grenzen dieser Version
 
