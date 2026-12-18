@@ -2,6 +2,39 @@
 
 Versions follow `<upstream version>-claude.<port revision>`.
 
+## [0.23.1-claude.12] - 2026-12-18
+
+### Changed
+
+- PowerShell 7.6 (LTS) or later is now required (was 7.4). 7.4 and 7.5 run on .NET 8
+  and .NET 9, both out of support since 2026-11-10. The build raises the `#Requires`
+  of every shipped script from upstream's 7.4 to 7.6, so an older `pwsh` stops with
+  PowerShell's own message. Bundle manifests (`minimumPowerShell`) and the
+  connector-runner templates written into user repositories keep upstream's 7.4.
+  Hooks, `squad-ps`, `hve-mcp-host` and the READMEs say 7.6.
+- CI installs a pinned, checksum-verified PowerShell 7.6 instead of the runner's.
+
+### Removed
+
+- `SquadClaudeJson.psm1` from 0.23.1-claude.11: with 7.6 as the minimum,
+  `Expand-SquadRoster.ps1` and `Set-SquadModelRouting.ps1` run unchanged.
+
+### Note
+
+- This release was briefly published under 0.23.1-claude.11 together with the
+  shim below; the new revision lets clients that already updated to that build
+  pick up the change.
+
+## [0.23.1-claude.11] - 2026-12-18
+
+### Fixed
+
+- `Expand-SquadRoster.ps1` and `Set-SquadModelRouting.ps1` (and with it
+  `New-SquadDispatchPlan.ps1 -ApplyModelRouting`) failed on PowerShell 7.4 because
+  upstream calls `ConvertFrom-Json -DateKind`, which only exists from 7.5. The build
+  routed both through `SquadClaudeJson.psm1` (System.Text.Json on 7.4).
+- Smoke tests: roster expansion and manual model routing.
+
 ## [0.23.1-claude.10] - 2026-12-16
 
 ### Added

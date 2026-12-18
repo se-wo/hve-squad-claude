@@ -9,7 +9,7 @@
     Run this script before Import-Module or dot-sourcing. It reads pinned blobs with
     git show and never trusts a working-tree copy that differs from trustedBaseSha.
 #>
-#Requires -Version 7.4
+#Requires -Version 7.6
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]

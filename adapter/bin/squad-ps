@@ -14,5 +14,5 @@ case "$name" in *.ps1) ;; *) name="$name.ps1" ;; esac
 case "$name" in */*|*..*) echo "squad-ps: script name must be a bare file name" >&2; exit 64 ;; esac
 script="$scripts/$name"
 [ -f "$script" ] || { echo "squad-ps: unknown script '$name' (see squad-ps --list)" >&2; exit 64; }
-command -v pwsh >/dev/null 2>&1 || { echo "squad-ps: PowerShell 7.4+ (pwsh) is required" >&2; exit 69; }
+command -v pwsh >/dev/null 2>&1 || { echo "squad-ps: PowerShell 7.6+ (pwsh) is required" >&2; exit 69; }
 exec pwsh -NoProfile -File "$script" "$@"

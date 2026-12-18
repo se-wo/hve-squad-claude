@@ -1,7 +1,7 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT license.
 # SPDX-License-Identifier: MIT
-#Requires -Version 7.4
+#Requires -Version 7.6
 
 # Dot-sourced by SquadGovernanceReport.psm1. Read-only readers for squad state: they
 # open files for reading only, never follow linked paths out of a squad root, and

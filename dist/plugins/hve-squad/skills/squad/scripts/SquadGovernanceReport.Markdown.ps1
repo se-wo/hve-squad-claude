@@ -1,7 +1,7 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT license.
 # SPDX-License-Identifier: MIT
-#Requires -Version 7.4
+#Requires -Version 7.6
 
 # Dot-sourced by SquadGovernanceReport.psm1. A schema-free Markdown reader and an
 # HTML-escaping inline renderer. The governance report renders squad ledgers through

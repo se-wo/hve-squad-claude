@@ -1,7 +1,7 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT license.
 # SPDX-License-Identifier: MIT
-#Requires -Version 7.4
+#Requires -Version 7.6
 
 # Shared, read-only identity validation for ledger regeneration and state assurance.
 . (Join-Path $PSScriptRoot 'Resolve-SquadConnectorDispatch.ps1')

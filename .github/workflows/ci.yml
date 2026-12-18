@@ -17,6 +17,9 @@ env:
   POWERSHELL_TELEMETRY_OPTOUT: "1"
   # Raise deliberately; a new validator can add checks.
   CLAUDE_CODE_NPM_VERSION: "2.1.347"
+  # The plugin requires PowerShell 7.6 (LTS); the runner image may ship an older one.
+  PWSH_VERSION: "7.6.11"
+  PWSH_SHA256: "8c0150127a24e1d2058b725d205fde9c64217934f9ff7bb1b5e14ccc68a2d798"
 
 jobs:
   build-and-check:
@@ -24,6 +27,16 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install PowerShell ${{ env.PWSH_VERSION }}
+        run: |
+          curl -sSfLo "$RUNNER_TEMP/pwsh.tar.gz" "https://github.com/PowerShell/PowerShell/releases/download/v${PWSH_VERSION}/powershell-${PWSH_VERSION}-linux-x64.tar.gz"
+          echo "${PWSH_SHA256}  $RUNNER_TEMP/pwsh.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/pwsh"
+          tar -xzf "$RUNNER_TEMP/pwsh.tar.gz" -C "$RUNNER_TEMP/pwsh"
+          chmod +x "$RUNNER_TEMP/pwsh/pwsh"
+          echo "$RUNNER_TEMP/pwsh" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/pwsh/pwsh" -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
 
       - name: Rebuild from the pinned upstream (upstream.json)
         shell: pwsh
