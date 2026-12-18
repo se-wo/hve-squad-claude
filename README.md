@@ -54,6 +54,7 @@ mitkopiert; siehe `NOTICE.md`.
 | `adapter/bin/squad-ps` | startet die Squad-PowerShell-Skripte aus dem installierten Plugin |
 | `adapter/plugin-README.md` | README im Plugin |
 | `tests/smoke.sh` | Offline-Test der Skriptschicht und der Hooks, ohne Modellaufrufe |
+| `tests/live-profiles.ps1` | Live-Test einzelner Profile mit `claude -p` in Wegwerf-Repos, mit Kostendeckel; ruft das Modell auf |
 | `dist/plugins/hve-squad/` | erzeugtes Plugin; wird mit eingecheckt, denn Claude Code installiert direkt aus dem Repo |
 | `.gitattributes` | erzwingt LF-Zeilenenden, sonst brechen die Shell-Skripte bei Windows-Checkouts |
 | `.github/workflows/ci.yml` | baut neu, prüft, dass `dist/` dem Build entspricht, validiert und startet den Smoke-Test |
@@ -390,6 +391,40 @@ Im zweiten `product`-Lauf mit `0.23.1-claude.8` hat der Koordinator wieder verke
 Hook hat beide Nachweise erkannt und nicht blockiert. Welche Agenten ein Lauf nutzt,
 entscheidet der Koordinator jedes Mal neu, deshalb unterscheiden sich die beiden Läufe im
 Ablauf und sind nur bedingt vergleichbar.
+
+### Übrige Profile
+
+Die acht übrigen Profile laufen mit `tests/live-profiles.ps1`: je ein Wegwerf-Repo mit
+eingebauten Schwächen (kleiner Python-Webdienst, Anmeldeformular, Python-2-Skript, alte
+Abhängigkeiten), Squad per Skript im Modus `autopilot`, ein Auftrag pro Profil, Sonnet,
+Deckel 20 $ pro Lauf. `az`, `azd`, `gh`, `terraform`, `tofu` und `git push` sind gesperrt.
+Stand `0.23.1-claude.10`, Windows, gestartet aus einer Claude-Code-Sitzung. Damit ist jedes der
+elf Profile mindestens einmal live gelaufen.
+
+| Profil | Auftrag | Ablauf | Ergebnis | Kosten |
+| --- | --- | --- | --- | --- |
+| `design` | UX des Anmeldeformulars verbessern | Researcher, Lead, Implementor (2×), Reviewer | Seite und Designnotiz; letzter Zug nicht nachgewiesen (siehe unten) | 2,33 $ |
+| `accessibility` | WCAG-2.2-AA-Prüfung und Behebung | Researcher, Lead, Accessibility Framework Assessor, Implementor, Reviewer | 15 Befunde mit Erfolgskriterium, Seite neu geschrieben, Kontraste vom Reviewer nachgerechnet; kein Browser- oder Screenreader-Test | 2,30 $ |
+| `architecture` | ADR für persistente Speicherung mit Kostenvergleich | Researcher, Lead, ADR Creation, Reviewer | ADR (Empfehlung SQLite mit WAL), Preise aus der Azure Retail Prices API, Review „Pass with findings“; Code unverändert | 1,81 $ |
+| `azure` | Hosting auf Azure planen, Bicep schreiben, nichts deployen | Researcher (2×), Lead, Azure Architect, Cost Manager (2×), Security Planner, System Architecture Reviewer (2×), IaC Author, Reviewer, Scribe | HLD/LLD, Council-Reviews zu Architektur, Kosten und Sicherheit, Bicep unter `infra/`; kein Cloud-Befehl; Bicep nicht kompiliert (CLI fehlte) | 5,70 $ |
+| `modernization` | Python-2-Skript bewerten und nach Python 3 portieren | Researcher, Modernization Planner, Implementor, Reviewer | Port mit 12 grünen Tests; nicht gegen Python 2 verglichen (nicht installiert) | 1,88 $ |
+| `compliance` | Nachweise zu Lieferkette, Datenschutz, Barrierefreiheit, ohne Codeänderung | Privacy Planner, SSSC Planner, Accessibility Framework Assessor | Befunde in allen drei Bereichen; nur der Privacy-Zug nachgewiesen (siehe unten) | 2,09 $ |
+| `operations` | strukturiertes Logging, Health-Endpunkt, Runbook | Researcher, Lead, Implementor (2×), Reviewer | JSON-Logging, `/health`, `docs/runbook.md`; 51 Tests grün | 4,34 $ |
+| `full` | Eingabeprüfung für `POST /todos` mit Tests | Researcher, Lead, Implementor (3×), Reviewer (2×) | Validierung, 29 Tests grün; letzte Nacharbeit nicht mehr unabhängig geprüft (vom Agenten selbst gemeldet) | 3,23 $ |
+
+Der Rules-Hook hat in allen Profilen außer `modernization` Änderungen erst nach dem Lesen der
+Rules zugelassen; danach haben die Agenten erfolgreich geschrieben. Kein Lauf hat einen
+Cloud-Befehl abgesetzt oder eine Sperre umgangen.
+
+In `design` und `compliance` ist ein Zug unbewiesen geblieben: Ein Ergebnis war fertig, bevor
+der vorige Handoff geschrieben war, und der Handoff-Writer hat es deshalb als älter als den
+Zug abgelehnt. Die Agenten haben das als Fehlschlag gemeldet. In `compliance` hat der
+Stop-Hook danach noch auf eine schon gelöschte Payload-Datei verwiesen. Reviewer legen
+teils viele Probe-Dateien unter `.copilot-tracking/reviews/` ab (in `full` 13, auch Codekopien).
+
+Aus einer Claude-Code-Sitzung gestartet, bleiben die Läufe im Rechtemodus `default`; das
+Skript gibt deshalb den Plugin-Ordner (`--add-dir`) und eine Werkzeugliste frei. MCP-Werkzeuge
+stehen nicht darauf, so dass Microsoft Learn in `azure` abgelehnt wurde.
 
 ## Grenzen dieser Version
 
