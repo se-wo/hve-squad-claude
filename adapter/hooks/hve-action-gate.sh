@@ -19,7 +19,7 @@ if ! clouds_present "$project"; then
 fi
 pwsh="$(command -v pwsh || command -v pwsh-preview || true)"
 if [ -z "$pwsh" ]; then
-  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"hve-action-gate needs PowerShell 7.4+ (pwsh) to check this command."}}\n'
+  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"hve-action-gate needs PowerShell 7.6+ (pwsh) to check this command."}}\n'
   exit 0
 fi
 printf '%s' "$input" | "$pwsh" -NoProfile -NonInteractive -File "$here/../skills/squad/scripts/Test-SquadClaudeAction.ps1"

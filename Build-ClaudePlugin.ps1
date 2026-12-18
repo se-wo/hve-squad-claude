@@ -1,5 +1,5 @@
 #!/usr/bin/env pwsh
-#Requires -Version 7.4
+#Requires -Version 7.6
 <#
 .SYNOPSIS
     Converts the official HVE Squad GitHub Copilot plugin build into a minimal
@@ -484,26 +484,8 @@ Edit-Exact 'Invoke-SquadProviderAdapter.ps1' `
                 $launchCommand = [string]$launch.launchSpec.command
 '@.TrimEnd()
 Edit-Exact 'Invoke-SquadProviderAdapter.ps1' '& $launchCommand @($launch.launchSpec.args)' '& $launchCommand @launchArgs'
-foreach ($f in 'Test-SquadClaudeConnection.ps1', 'Test-SquadClaudeAction.ps1', 'Start-SquadCloudMcp.ps1', 'SquadClaudeCloud.psm1', 'SquadClaudeJson.psm1') {
+foreach ($f in 'Test-SquadClaudeConnection.ps1', 'Test-SquadClaudeAction.ps1', 'Start-SquadCloudMcp.ps1', 'SquadClaudeCloud.psm1') {
     Copy-Item (Join-Path $adapter "scripts/$f") (Join-Path $plugin 'skills/squad/scripts')
-}
-# PowerShell 7.4: `ConvertFrom-Json -DateKind` only exists from 7.5, yet the plugin
-# (like upstream) declares 7.4. Route those calls through SquadClaudeJson.psm1, which
-# keeps timestamps as strings on both, and fail the build if upstream adds another.
-$jsonImport = "Import-Module (Join-Path `$PSScriptRoot 'SquadClaudeJson.psm1') -Force"
-foreach ($fix in @(
-        @{ File = 'Expand-SquadRoster.ps1'; Depth = 50 },
-        @{ File = 'Set-SquadModelRouting.ps1'; Depth = 40 })) {
-    $coordinatorImport = "Import-Module (Join-Path `$PSScriptRoot 'SquadCoordinator.psm1') -Force"
-    Edit-Exact $fix.File $coordinatorImport "$coordinatorImport`n$jsonImport"
-    Edit-Exact $fix.File "ConvertFrom-Json -AsHashtable -Depth $($fix.Depth) -DateKind String" "ConvertFrom-SquadClaudeJson -Depth $($fix.Depth)"
-}
-foreach ($file in Get-ChildItem (Join-Path $plugin 'skills') -Recurse -File -Include '*.ps1', '*.psm1') {
-    # A file that checks for the parameter (as SquadUsage.psm1 does) is fine.
-    $text = [IO.File]::ReadAllText($file.FullName)
-    if ($text -match 'ConvertFrom-Json\b[^#\n]*-DateKind\b' -and $text -notmatch "ContainsKey\('DateKind'\)") {
-        throw "$($file.Name) calls ConvertFrom-Json -DateKind without checking for it; that fails on PowerShell 7.4."
-    }
 }
 # Cloud descriptors: none shipped, only the folder's README and a template.
 Copy-Item (Join-Path $adapter 'clouds') (Join-Path $plugin 'clouds') -Recurse
@@ -562,6 +544,18 @@ $hooks = [ordered]@{
     }
 }
 Write-Utf8 (Join-Path $plugin 'hooks/hooks.json') (($hooks | ConvertTo-Json -Depth 10) + "`n")
+
+# PowerShell 7.6 (LTS) is the minimum: 7.4 and 7.5 ran on .NET 8 and 9, both out of
+# support since 2026-11-10, and upstream already calls 7.5-only parameters such as
+# `ConvertFrom-Json -DateKind` unguarded. Raise every shipped script's `#Requires` so
+# an older pwsh stops with PowerShell's own message instead of failing halfway.
+# Bundle manifests keep upstream's `minimumPowerShell` value (exchange format), and
+# templates keep theirs: they become connector runners in the user's repository.
+foreach ($file in Get-ChildItem $plugin -Recurse -File -Include '*.ps1', '*.psm1' | Where-Object { $_.FullName -notmatch '[\\/]templates[\\/]' }) {
+    $text = [IO.File]::ReadAllText($file.FullName)
+    $raised = [regex]::Replace($text, '(?m)^#Requires -Version 7\.[0-5](?=\s*$)', '#Requires -Version 7.6')
+    if ($raised -cne $text) { Write-Utf8 $file.FullName $raised }
+}
 
 # ---- 8. Manifests, licences, readme ---------------------------------------------
 # Publisher of this port (port.json), not Microsoft: issues about the port belong here.
@@ -663,6 +657,10 @@ $($licenseRows -join "`n")
   commit, from their source repository and converted for Claude Code by
   skills/squad/scripts/Install-SquadClaudeAgent.ps1 when a user installs them.
   They are not bundled.
+* PowerShell: 7.6 (LTS) or later. The scripts' #Requires is raised from
+  upstream's 7.4 (7.4 and 7.5 are out of support; upstream uses 7.5-only
+  parameters); bundle manifests and connector-runner templates keep
+  upstream's values.
 * Not included: Copilot-only extensions.
 
 $provenance

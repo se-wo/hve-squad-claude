@@ -1,7 +1,7 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT license.
 # SPDX-License-Identifier: MIT
-#Requires -Version 7.4
+#Requires -Version 7.6
 
 # Dot-sourced by SquadGovernanceReport.psm1. Renders the report model as one self-contained HTML
 # file: inline CSS, no JavaScript, no external reference. Every state-derived string passes

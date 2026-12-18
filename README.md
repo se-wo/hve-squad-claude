@@ -4,7 +4,7 @@
 > [microsoft/hve-squad](https://github.com/microsoft/hve-squad) into a Claude Code plugin
 > (all eleven profiles and all thirteen packs; pack skills install with APM). Squad agents
 > work through connection bindings, not your own logins (Azure DevOps MCP server, az, azd, gh). Install with `/plugin marketplace add se-wo/hve-squad-claude` and
-> `/plugin install hve-squad@hve-squad-claude`; needs PowerShell 7.4+. Not affiliated with
+> `/plugin install hve-squad@hve-squad-claude`; needs PowerShell 7.6+. Not affiliated with
 > Microsoft or Anthropic. Documentation below is in German.
 
 Konvertiert das offizielle GitHub-Copilot-Plugin von
@@ -43,7 +43,6 @@ mitkopiert; siehe `NOTICE.md`.
 | `adapter/bin/hve-mcp-host` | startet den Azure-DevOps-MCP-Server des Plugins über den abgeschirmten Upstream-Starter, und als `cloud` den MCP-Server einer beschriebenen Cloud; ohne Bindung jeweils ein Server ohne Werkzeuge |
 | `adapter/clouds/` | Ordner für Cloud-Beschreibungen im Plugin: nur README und Vorlage, keine Cloud |
 | `adapter/scripts/SquadClaudeCloud.psm1` | liest und prüft Cloud-Beschreibungen; gemeinsame Logik für Gates und `cloud`-Server |
-| `adapter/scripts/SquadClaudeJson.psm1` | liest JSON wie `ConvertFrom-Json -DateKind String`, auch unter PowerShell 7.4 (dort fehlt `-DateKind`); der Build leitet `Expand-SquadRoster.ps1` und `Set-SquadModelRouting.ps1` darüber |
 | `adapter/scripts/Start-SquadCloudMcp.ps1` | startet den MCP-Server einer Cloud für eine `generic-mcp`-Bindung |
 | `adapter/hooks/hve-action-gate.sh`, `adapter/scripts/Test-SquadClaudeAction.ps1` | eigener Hook, der vor folgenreichen Cloud-Befehlen, `terraform destroy` und `tofu apply`/`destroy` nachfragt |
 | `adapter/hooks/hve-clouds.sh` | gemeinsame Hilfsfunktionen der Hooks |
@@ -61,7 +60,7 @@ mitkopiert; siehe `NOTICE.md`.
 
 ## Bauen
 
-Voraussetzungen: PowerShell 7.4+, git, jq (für den Test).
+Voraussetzungen: PowerShell 7.6+, git, jq (für den Test).
 
 ```bash
 pwsh ./Build-ClaudePlugin.ps1
@@ -78,7 +77,7 @@ bash tests/smoke.sh
 
 ## Installieren und starten
 
-Voraussetzung auf jedem Rechner, der das Plugin nutzt: PowerShell 7.4+ (`pwsh`) im PATH.
+Voraussetzung auf jedem Rechner, der das Plugin nutzt: PowerShell 7.6+ (`pwsh`, das aktuelle LTS) im PATH. 7.4 und 7.5 laufen auf .NET 8 bzw. 9, die seit dem 10.11.2026 keinen Support mehr haben, und einzelne Upstream-Skripte nutzen Parameter, die es erst ab 7.5 gibt.
 
 Je nach Rolle zusätzlich:
 

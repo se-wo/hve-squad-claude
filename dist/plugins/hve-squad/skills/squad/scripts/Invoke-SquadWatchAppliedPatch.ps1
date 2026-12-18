@@ -9,7 +9,7 @@
     The script is executed from a git show blob, not from a model-writable copy.
     It refuses to push when the applied decisions.md lacks required current-run coverage.
 #>
-#Requires -Version 7.4
+#Requires -Version 7.6
 [CmdletBinding()]
 param()
 

@@ -2,7 +2,7 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT license.
 # SPDX-License-Identifier: MIT
-#Requires -Version 7.4
+#Requires -Version 7.6
 
 <#
 .SYNOPSIS
@@ -41,7 +41,6 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'SquadCoordinator.psm1') -Force
-Import-Module (Join-Path $PSScriptRoot 'SquadClaudeJson.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'SquadPromotion.psm1') -Force
 
 $locks = [Collections.Generic.List[IO.FileStream]]::new()
@@ -258,7 +257,7 @@ try {
     $planHash = (Get-FileHash -LiteralPath $PlanPath -Algorithm SHA256).Hash
     if ($planHash -cne $ExpectedPlanSha256.ToUpperInvariant()) { throw 'Roster expansion plan hash does not match the confirmed plan.' }
 
-    $plan = Get-Content -LiteralPath $PlanPath -Raw | ConvertFrom-SquadClaudeJson -Depth 50
+    $plan = Get-Content -LiteralPath $PlanPath -Raw | ConvertFrom-Json -AsHashtable -Depth 50 -DateKind String
     Assert-FieldSet $plan @(
         'schemaVersion', 'squadRoot', 'scope', 'runId', 'generatedAt', 'modelRouting',
         'packs', 'requestedRoles', 'alreadyPresentRoles', 'addedRoles', 'provenance',

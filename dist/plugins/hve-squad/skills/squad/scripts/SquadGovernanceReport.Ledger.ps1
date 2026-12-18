@@ -1,7 +1,7 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT license.
 # SPDX-License-Identifier: MIT
-#Requires -Version 7.4
+#Requires -Version 7.6
 
 # Dot-sourced by SquadGovernanceReport.psm1. Reads a consumption ledger as a document and
 # recognizes only what the headline figures need, by header text and never by position.

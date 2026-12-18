@@ -44,7 +44,7 @@ case "${1:-}" in
     binding="${HVE_SQUAD_ADO_BINDING:-}"
     if [ -z "$binding" ]; then stub ado HVE_SQUAD_ADO_BINDING; exit 0; fi
     pwsh=$(command -v pwsh || command -v pwsh-preview || true)
-    if [ -z "$pwsh" ]; then echo "hve-mcp-host: PowerShell 7.4+ (pwsh) is required" >&2; exit 1; fi
+    if [ -z "$pwsh" ]; then echo "hve-mcp-host: PowerShell 7.6+ (pwsh) is required" >&2; exit 1; fi
     # One session id per Claude Code process: stable across server restarts
     # within the session, distinct for sessions running side by side.
     exec "$pwsh" -NoProfile -NonInteractive -File "$root/skills/squad/scripts/Invoke-SquadProviderAdapter.ps1" \
@@ -57,7 +57,7 @@ case "${1:-}" in
     binding="${HVE_SQUAD_CLOUD_BINDING:-}"
     if [ -z "$binding" ]; then stub cloud HVE_SQUAD_CLOUD_BINDING; exit 0; fi
     pwsh=$(command -v pwsh || command -v pwsh-preview || true)
-    if [ -z "$pwsh" ]; then echo "hve-mcp-host: PowerShell 7.4+ (pwsh) is required" >&2; exit 1; fi
+    if [ -z "$pwsh" ]; then echo "hve-mcp-host: PowerShell 7.6+ (pwsh) is required" >&2; exit 1; fi
     exec "$pwsh" -NoProfile -NonInteractive -File "$root/skills/squad/scripts/Start-SquadCloudMcp.ps1" \
       -ConnectionBindingId "$binding" -RepoRoot "${CLAUDE_PROJECT_DIR:-$PWD}" \
       -SquadRoot "${HVE_SQUAD_ROOT:-.copilot-tracking/squad}" -Role "${HVE_SQUAD_CLOUD_ROLE:-}"

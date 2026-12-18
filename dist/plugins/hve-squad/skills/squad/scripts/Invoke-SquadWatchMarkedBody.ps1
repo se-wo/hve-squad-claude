@@ -10,7 +10,7 @@
     watch-publication.json, or from a downloaded copy of that same file for a no-commit comment.
     The script never interpolates question text into a shell command.
 #>
-#Requires -Version 7.4
+#Requires -Version 7.6
 [CmdletBinding()]
 param()
 

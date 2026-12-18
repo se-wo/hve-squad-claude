@@ -2,7 +2,7 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT license.
 # SPDX-License-Identifier: MIT
-#Requires -Version 7.4
+#Requires -Version 7.6
 
 <#
 .SYNOPSIS
@@ -26,7 +26,6 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'SquadCoordinator.psm1') -Force
-Import-Module (Join-Path $PSScriptRoot 'SquadClaudeJson.psm1') -Force
 
 function Stop-RoutingRefresh {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
@@ -56,7 +55,7 @@ function ConvertFrom-TableLine {
 try {
     $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
     $PlanPath = (Resolve-Path -LiteralPath $PlanPath).ProviderPath
-    $plan = Get-Content -LiteralPath $PlanPath -Raw | ConvertFrom-SquadClaudeJson -Depth 40
+    $plan = Get-Content -LiteralPath $PlanPath -Raw | ConvertFrom-Json -AsHashtable -Depth 40 -DateKind String
     if ($plan -isnot [Collections.IDictionary] -or $plan.status -ne 'ok' -or $plan.kind -ne 'squad') {
         throw 'PlanPath must contain a successful single-squad dispatch plan.'
     }
