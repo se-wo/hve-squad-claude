@@ -45,8 +45,9 @@ z. B. `Füge dem Login-Formular Eingabevalidierung hinzu, mit Tests` oder mit
   append-only-Dateien des Squad-States; Statushinweis beim Sitzungsstart;
   `hve-rules-gate`, das vor dem Schreiben einer Datei die passenden Rules lesen lässt;
   `hve-connection-gate`, das Squad-Agenten bei MCP-Aufrufen und bei `az`, `azd` und `gh` an
-  ihre Verbindungsbindung hält; `hve-turn-guard`, das nach jedem Handoff den
-  Abschlussnachweis des Squad-Zugs einfordert; `hve-action-gate`, das vor folgenreichen
+  ihre Verbindungsbindung hält; `hve-turn-guard`, das vor der nächsten Stufe den
+  Handoff der vorigen und nach jedem Handoff den Abschlussnachweis des Squad-Zugs
+  einfordert; `hve-action-gate`, das vor folgenreichen
   Befehlen beschriebener Clouds, `terraform destroy` und `tofu apply`/`destroy` nachfragt
 - MCP-Server `ado` (Azure DevOps), der nur für eine gewählte Verbindungsbindung läuft und
   sonst keine Werkzeuge hat

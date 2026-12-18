@@ -48,7 +48,7 @@ mitkopiert; siehe `NOTICE.md`.
 | `adapter/hooks/hve-clouds.sh` | gemeinsame Hilfsfunktionen der Hooks |
 | `adapter/scripts/Test-SquadClaudeConnection.ps1` | Prüflogik des Verbindungs-Hooks; mit `-CliLogin <bindingId>` zeigt es, wo und wie man sich für eine Bindung anmeldet, mit `-Clouds` die gefundenen Cloud-Beschreibungen |
 | `adapter/hooks/hve-rules-gate.sh` | eigener Hook, der vor dem Ändern einer Datei die passenden Rules lesen lässt |
-| `adapter/hooks/hve-turn-guard.sh` | eigener Hook, der Handoffs aus einer Payload-Datei verlangt und den Abschlussnachweis (`Test-SquadTurnCompletion`) einfordert |
+| `adapter/hooks/hve-turn-guard.sh` | eigener Hook, der Handoffs aus einer Payload-Datei verlangt, vor der nächsten Stufe den Handoff der vorigen einfordert und den Abschlussnachweis (`Test-SquadTurnCompletion`) einfordert |
 | `adapter/hooks/claude-adapter.sh` | übersetzt Ein- und Ausgabe der Upstream-Hooks; verwirft „allow“, damit normale Rückfragen erhalten bleiben |
 | `adapter/scripts/Install-SquadClaudeAgent.ps1` | installiert einen extern gepflegten Agenten (AWS, QA, GitHub Actions Expert usw.) und baut ihn für Claude Code um |
 | `adapter/bin/squad-ps` | startet die Squad-PowerShell-Skripte aus dem installierten Plugin |
@@ -165,7 +165,11 @@ schlägt fehl, wenn `dist/` nicht zum Build passt. Nutzer holen das Update mit
     aufrufen. Der Hook `hve-turn-guard` weist Handoffs ohne `-PayloadPath` ab (die Kurzform
     hinterlässt keine Nachweisdatei), nennt nach jedem Handoff den fälligen Prüfbefehl und
     hält den Agenten bis zu zweimal vom Beenden ab, solange ein Zug ungeprüft ist. Der
-    Nachweis prüft nur den aktuellen Zug und lässt sich nicht nachholen.
+    Nachweis prüft nur den aktuellen Zug und lässt sich nicht nachholen. Kommt eine Stufe
+    oder parallele Welle zurück, hält der Hook die nächste Stufe bis zu zweimal an, bis der
+    Handoff geschrieben ist; der Writer rechnet nur Ergebnisse an, die nach dem vorigen
+    Handoff entstanden sind. Abgelehnte Handoffs zählen nicht als offener Zug, und die
+    Payload eines ungeprüften Zugs lässt sich nicht löschen.
 
 ## Wie die Rules wirken
 
@@ -419,7 +423,9 @@ Cloud-Befehl abgesetzt oder eine Sperre umgangen.
 In `design` und `compliance` ist ein Zug unbewiesen geblieben: Ein Ergebnis war fertig, bevor
 der vorige Handoff geschrieben war, und der Handoff-Writer hat es deshalb als älter als den
 Zug abgelehnt. Die Agenten haben das als Fehlschlag gemeldet. In `compliance` hat der
-Stop-Hook danach noch auf eine schon gelöschte Payload-Datei verwiesen. Reviewer legen
+Stop-Hook danach noch auf eine schon gelöschte Payload-Datei verwiesen. Seit
+`0.23.1-claude.13` hält `hve-turn-guard` die nächste Stufe an, bis der Handoff geschrieben
+ist, verlangt einen Handoff pro Welle und merkt sich abgelehnte Handoffs nicht mehr. Reviewer legen
 teils viele Probe-Dateien unter `.copilot-tracking/reviews/` ab (in `full` 13, auch Codekopien).
 
 Aus einer Claude-Code-Sitzung gestartet, bleiben die Läufe im Rechtemodus `default`; das

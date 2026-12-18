@@ -529,11 +529,11 @@ $hooks = [ordered]@{
             [ordered]@{ matcher = 'Write|Edit'; hooks = @(& $hook 'PreToolUse' 'state-write-guard') }
             [ordered]@{ matcher = 'Write|Edit|MultiEdit|NotebookEdit'; hooks = @($gate) }
             [ordered]@{ matcher = 'Bash|mcp__.*'; hooks = @($connGate) }
-            [ordered]@{ matcher = 'Bash'; hooks = @($turnGuard) }
+            [ordered]@{ matcher = 'Bash|Agent|Task'; hooks = @($turnGuard) }
         )
         PostToolUse  = @(
             [ordered]@{ matcher = 'Read'; hooks = @($gate) }
-            [ordered]@{ matcher = 'Bash'; hooks = @($turnGuard) }
+            [ordered]@{ matcher = 'Bash|Agent|Task'; hooks = @($turnGuard) }
         )
         Stop         = @(
             [ordered]@{ hooks = @($turnGuard) }
@@ -651,7 +651,9 @@ $($licenseRows -join "`n")
 * Turn completion: the hooks/hve-turn-guard.sh hook makes the coordinator
   write each handoff from a payload file and prove it with
   Test-SquadTurnCompletion.ps1 before it finishes (coordinator-runtime.md,
-  section 5).
+  section 5). It also holds the next stage until the returned stage or wave
+  has its handoff, and keeps the payload of an unproven turn from being
+  deleted.
 * Packs: install commands in the roster catalogs target Claude Code
   (apm install ... --target claude); external agents are fetched, pinned by
   commit, from their source repository and converted for Claude Code by

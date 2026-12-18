@@ -174,6 +174,14 @@ mechanics and the rules above for everything else.
   turn>`. The proof only accepts the current turn, so it cannot be caught up
   later. A hook turns away the inline form and stops you from finishing while
   a turn is unproven.
+* **One handoff per wave, before the next dispatch.** The writer credits only
+  deliverables written after the previous handoff. So write and prove the
+  handoff as soon as a stage or parallel wave has returned, before you
+  dispatch anything else. For a parallel wave, write one payload whose
+  `historyRecords` cover every unit that returned, with `since` set to when
+  the wave started, not one handoff per unit. Keep the payload file until
+  the proof passed. A hook turns away the next stage while a returned stage
+  has no handoff.
 * **Connections.** After `hve-squad:squad-connection-setup` writes a binding,
   tell the user what activates it: for Azure DevOps, starting Claude Code with
   `HVE_SQUAD_ADO_BINDING=<bindingId>` and the binding's token variable set;

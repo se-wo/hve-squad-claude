@@ -2,6 +2,21 @@
 
 Versions follow `<upstream version>-claude.<port revision>`.
 
+## [0.23.1-claude.13] - 2026-12-19
+
+### Fixed
+
+- `hve-turn-guard` holds the next squad stage while a returned stage or wave has no
+  handoff (at most twice; re-dispatching a returned stage and the cold Scribe path
+  stay allowed). `Write-SquadHandoff.ps1` credits only deliverables written after
+  the previous handoff, so in the `design` and `compliance` live runs a handoff
+  written after the next dispatch, or one per parallel unit, was refused and the
+  turn stayed unproven. The coordinator host notes now ask for one handoff per wave
+  with `since` at the wave start.
+- `hve-turn-guard` no longer records a refused handoff as an owed turn, refuses to
+  delete the payload of an unproven turn, and says so when a proof file is gone
+  instead of pointing at it.
+
 ## [0.23.1-claude.12] - 2026-12-18
 
 ### Changed
