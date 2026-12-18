@@ -2,7 +2,7 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT license.
 # SPDX-License-Identifier: MIT
-#Requires -Version 7.0
+#Requires -Version 7.6
 
 <#
 .SYNOPSIS

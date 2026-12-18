@@ -5,7 +5,7 @@
 # Invoke-AssembleVideo.ps1
 # Wrapper for assemble_video.py that resolves the skill's Python environment
 # and delegates FFmpeg video assembly.
-#Requires -Version 7.4
+#Requires -Version 7.6
 
 <#
 .SYNOPSIS

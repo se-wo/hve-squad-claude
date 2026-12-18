@@ -1,5 +1,5 @@
 #!/usr/bin/env pwsh
-#Requires -Version 7.4
+#Requires -Version 7.6
 <#
 .SYNOPSIS
     Converts the official HVE Squad GitHub Copilot plugin build into a minimal
@@ -545,6 +545,18 @@ $hooks = [ordered]@{
 }
 Write-Utf8 (Join-Path $plugin 'hooks/hooks.json') (($hooks | ConvertTo-Json -Depth 10) + "`n")
 
+# PowerShell 7.6 (LTS) is the minimum: 7.4 and 7.5 ran on .NET 8 and 9, both out of
+# support since 2026-11-10, and upstream already calls 7.5-only parameters such as
+# `ConvertFrom-Json -DateKind` unguarded. Raise every shipped script's `#Requires` so
+# an older pwsh stops with PowerShell's own message instead of failing halfway.
+# Bundle manifests keep upstream's `minimumPowerShell` value (exchange format), and
+# templates keep theirs: they become connector runners in the user's repository.
+foreach ($file in Get-ChildItem $plugin -Recurse -File -Include '*.ps1', '*.psm1' | Where-Object { $_.FullName -notmatch '[\\/]templates[\\/]' }) {
+    $text = [IO.File]::ReadAllText($file.FullName)
+    $raised = [regex]::Replace($text, '(?m)^#Requires -Version 7\.[0-5](?=\s*$)', '#Requires -Version 7.6')
+    if ($raised -cne $text) { Write-Utf8 $file.FullName $raised }
+}
+
 # ---- 8. Manifests, licences, readme ---------------------------------------------
 # Publisher of this port (port.json), not Microsoft: issues about the port belong here.
 $publisher = if ($port.publisher) { "$($port.publisher)" } else { 'Unofficial HVE Squad port' }
@@ -645,6 +657,10 @@ $($licenseRows -join "`n")
   commit, from their source repository and converted for Claude Code by
   skills/squad/scripts/Install-SquadClaudeAgent.ps1 when a user installs them.
   They are not bundled.
+* PowerShell: 7.6 (LTS) or later. The scripts' #Requires is raised from
+  upstream's 7.4 (7.4 and 7.5 are out of support; upstream uses 7.5-only
+  parameters); bundle manifests and connector-runner templates keep
+  upstream's values.
 * Not included: Copilot-only extensions.
 
 $provenance

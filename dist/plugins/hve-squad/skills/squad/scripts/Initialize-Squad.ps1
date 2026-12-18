@@ -1,7 +1,7 @@
 #!/usr/bin/env pwsh
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT license.
-#Requires -Version 7.4
+#Requires -Version 7.6
 <#
 .SYNOPSIS
     Publishes a fresh squad tree from confirmed JSON, only after validation.

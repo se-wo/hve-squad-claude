@@ -44,7 +44,7 @@ esac
 check() {
   local pwsh
   pwsh="$(command -v pwsh || command -v pwsh-preview || true)"
-  [ -n "$pwsh" ] || deny "hve-connection-gate needs PowerShell 7.4+ (pwsh) to check this call."
+  [ -n "$pwsh" ] || deny "hve-connection-gate needs PowerShell 7.6+ (pwsh) to check this call."
   printf '%s' "$input" | "$pwsh" -NoProfile -NonInteractive -File "$here/../skills/squad/scripts/Test-SquadClaudeConnection.ps1" ||
     deny "hve-connection-gate could not check this call."
   exit 0

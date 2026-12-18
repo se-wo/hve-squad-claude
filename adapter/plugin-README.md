@@ -11,7 +11,7 @@ nicht von Microsoft herausgegeben oder unterstützt. Siehe `PORT-NOTICE.md`.
 ## Voraussetzungen
 
 - Claude Code
-- PowerShell 7.4+ (`pwsh`) auf dem PATH
+- PowerShell 7.6+ (`pwsh`) auf dem PATH
 
 ## Installation
 

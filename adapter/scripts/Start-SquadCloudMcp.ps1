@@ -1,6 +1,6 @@
 #!/usr/bin/env pwsh
 # Part of the unofficial Claude Code port of HVE Squad (hve-squad-claude), MIT licence.
-#Requires -Version 7.4
+#Requires -Version 7.6
 
 <#
 .SYNOPSIS

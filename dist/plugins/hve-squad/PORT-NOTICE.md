@@ -82,6 +82,10 @@ third-party/:
   commit, from their source repository and converted for Claude Code by
   skills/squad/scripts/Install-SquadClaudeAgent.ps1 when a user installs them.
   They are not bundled.
+* PowerShell: 7.6 (LTS) or later. The scripts' #Requires is raised from
+  upstream's 7.4 (7.4 and 7.5 are out of support; upstream uses 7.5-only
+  parameters); bundle manifests and connector-runner templates keep
+  upstream's values.
 * Not included: Copilot-only extensions.
 
 Built from microsoft/hve-squad v0.23.1 (commit e42d4800cffea68d8c8dde365dbe8557fbc15b97)
