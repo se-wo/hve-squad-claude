@@ -43,6 +43,7 @@ mitkopiert; siehe `NOTICE.md`.
 | `adapter/bin/hve-mcp-host` | startet den Azure-DevOps-MCP-Server des Plugins über den abgeschirmten Upstream-Starter, und als `cloud` den MCP-Server einer beschriebenen Cloud; ohne Bindung jeweils ein Server ohne Werkzeuge |
 | `adapter/clouds/` | Ordner für Cloud-Beschreibungen im Plugin: nur README und Vorlage, keine Cloud |
 | `adapter/scripts/SquadClaudeCloud.psm1` | liest und prüft Cloud-Beschreibungen; gemeinsame Logik für Gates und `cloud`-Server |
+| `adapter/scripts/SquadClaudeJson.psm1` | liest JSON wie `ConvertFrom-Json -DateKind String`, auch unter PowerShell 7.4 (dort fehlt `-DateKind`); der Build leitet `Expand-SquadRoster.ps1` und `Set-SquadModelRouting.ps1` darüber |
 | `adapter/scripts/Start-SquadCloudMcp.ps1` | startet den MCP-Server einer Cloud für eine `generic-mcp`-Bindung |
 | `adapter/hooks/hve-action-gate.sh`, `adapter/scripts/Test-SquadClaudeAction.ps1` | eigener Hook, der vor folgenreichen Cloud-Befehlen, `terraform destroy` und `tofu apply`/`destroy` nachfragt |
 | `adapter/hooks/hve-clouds.sh` | gemeinsame Hilfsfunktionen der Hooks |

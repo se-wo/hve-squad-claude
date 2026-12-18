@@ -484,8 +484,26 @@ Edit-Exact 'Invoke-SquadProviderAdapter.ps1' `
                 $launchCommand = [string]$launch.launchSpec.command
 '@.TrimEnd()
 Edit-Exact 'Invoke-SquadProviderAdapter.ps1' '& $launchCommand @($launch.launchSpec.args)' '& $launchCommand @launchArgs'
-foreach ($f in 'Test-SquadClaudeConnection.ps1', 'Test-SquadClaudeAction.ps1', 'Start-SquadCloudMcp.ps1', 'SquadClaudeCloud.psm1') {
+foreach ($f in 'Test-SquadClaudeConnection.ps1', 'Test-SquadClaudeAction.ps1', 'Start-SquadCloudMcp.ps1', 'SquadClaudeCloud.psm1', 'SquadClaudeJson.psm1') {
     Copy-Item (Join-Path $adapter "scripts/$f") (Join-Path $plugin 'skills/squad/scripts')
+}
+# PowerShell 7.4: `ConvertFrom-Json -DateKind` only exists from 7.5, yet the plugin
+# (like upstream) declares 7.4. Route those calls through SquadClaudeJson.psm1, which
+# keeps timestamps as strings on both, and fail the build if upstream adds another.
+$jsonImport = "Import-Module (Join-Path `$PSScriptRoot 'SquadClaudeJson.psm1') -Force"
+foreach ($fix in @(
+        @{ File = 'Expand-SquadRoster.ps1'; Depth = 50 },
+        @{ File = 'Set-SquadModelRouting.ps1'; Depth = 40 })) {
+    $coordinatorImport = "Import-Module (Join-Path `$PSScriptRoot 'SquadCoordinator.psm1') -Force"
+    Edit-Exact $fix.File $coordinatorImport "$coordinatorImport`n$jsonImport"
+    Edit-Exact $fix.File "ConvertFrom-Json -AsHashtable -Depth $($fix.Depth) -DateKind String" "ConvertFrom-SquadClaudeJson -Depth $($fix.Depth)"
+}
+foreach ($file in Get-ChildItem (Join-Path $plugin 'skills') -Recurse -File -Include '*.ps1', '*.psm1') {
+    # A file that checks for the parameter (as SquadUsage.psm1 does) is fine.
+    $text = [IO.File]::ReadAllText($file.FullName)
+    if ($text -match 'ConvertFrom-Json\b[^#\n]*-DateKind\b' -and $text -notmatch "ContainsKey\('DateKind'\)") {
+        throw "$($file.Name) calls ConvertFrom-Json -DateKind without checking for it; that fails on PowerShell 7.4."
+    }
 }
 # Cloud descriptors: none shipped, only the folder's README and a template.
 Copy-Item (Join-Path $adapter 'clouds') (Join-Path $plugin 'clouds') -Recurse

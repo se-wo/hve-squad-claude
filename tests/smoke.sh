@@ -89,6 +89,28 @@ aplan="$(cd "$full" && squad-ps New-SquadDispatchPlan.ps1 -RepoRoot "$full" -Inp
 check "full plan: deployer waits for an Azure connection binding" \
   "printf '%s' \"\$aplan\" | jq -e '.dispatchReady == false and .connectionBlockers[0].reasonCode == \"connection-binding-not-found\"' >/dev/null"
 
+# 4c. Roster expansion and model routing read their plans with -DateKind upstream,
+# which PowerShell 7.4 lacks; both must run on 7.4 and keep timestamps as text
+echo "  (pwsh $(pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'))"
+xr="$work/expand"; mkdir -p "$xr" && ( cd "$xr" && git init -q && git -c user.email=t@example.com -c user.name=t commit -q --allow-empty -m init )
+jq '.runId = "run-expand-init"' "$work/choices.json" > "$work/choices-x.json"
+squad-ps Get-SquadInitContext.ps1 -RepoRoot "$xr" -ChoicesPath "$work/choices-x.json" -PayloadPath "$work/payload-x.json" >/dev/null
+squad-ps Initialize-Squad.ps1 -RepoRoot "$xr" -PayloadPath "$work/payload-x.json" -Direct >/dev/null
+echo '{"confirmed":true,"runId":"run-expand","roles":["security"]}' > "$work/expand-choices.json"
+xplan="$(cd "$xr" && squad-ps Get-SquadRosterExpansionPlan.ps1 -RepoRoot "$xr" -ChoicesPath "$work/expand-choices.json" -PayloadPath "$work/expand-plan.json")"
+xout="$(cd "$xr" && squad-ps Expand-SquadRoster.ps1 -RepoRoot "$xr" -PlanPath "$work/expand-plan.json" \
+  -ExpectedPlanSha256 "$(printf '%s' "$xplan" | jq -r .planSha256)" -Confirmed 2>&1)" || true
+check "roster expansion: adds the security role" \
+  "printf '%s' \"\$xout\" | jq -e '.status == \"expanded\" and .addedRoles == [\"security\"] and .accountingPreserved' >/dev/null"
+cat > "$work/routing.json" <<'EOF'
+{"squadRoot":".copilot-tracking/squad","sessionModel":"sonnet","availableModels":["sonnet"],"requestedModelRouting":"manual","manualModels":{"developer":"sonnet"},"units":[{"id":"work","role":"developer"}],"agentTypes":["hve-squad:squad-implementor"]}
+EOF
+rout="$(cd "$xr" && squad-ps New-SquadDispatchPlan.ps1 -RepoRoot "$xr" -InputPath "$work/routing.json" -ApplyModelRouting 2>&1)" || true
+check "model routing: manual routing is written" \
+  "printf '%s' \"\$rout\" | jq -e '.routingReceipt.status == \"written\"' >/dev/null && grep -q '^Model routing: manual' \"$xr/.copilot-tracking/squad/team.md\""
+check "json helper: timestamps stay text" \
+  "[ \"\$(pwsh -NoProfile -Command \"Import-Module '$plugin/skills/squad/scripts/SquadClaudeJson.psm1'; ('{\\\"t\\\":\\\"2026-12-18T10:00:00.5+01:00\\\"}' | ConvertFrom-SquadClaudeJson).t.GetType().Name\")\" = String ]"
+
 # 5. One handoff per stage, each followed by the completion proof
 d="$(date +%Y-%m-%d)"
 mkdir -p ".copilot-tracking/research/$d" .copilot-tracking/plans .copilot-tracking/changes .copilot-tracking/reviews

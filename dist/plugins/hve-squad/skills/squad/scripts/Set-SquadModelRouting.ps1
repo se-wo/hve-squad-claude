@@ -26,6 +26,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'SquadCoordinator.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'SquadClaudeJson.psm1') -Force
 
 function Stop-RoutingRefresh {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
@@ -55,7 +56,7 @@ function ConvertFrom-TableLine {
 try {
     $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
     $PlanPath = (Resolve-Path -LiteralPath $PlanPath).ProviderPath
-    $plan = Get-Content -LiteralPath $PlanPath -Raw | ConvertFrom-Json -AsHashtable -Depth 40 -DateKind String
+    $plan = Get-Content -LiteralPath $PlanPath -Raw | ConvertFrom-SquadClaudeJson -Depth 40
     if ($plan -isnot [Collections.IDictionary] -or $plan.status -ne 'ok' -or $plan.kind -ne 'squad') {
         throw 'PlanPath must contain a successful single-squad dispatch plan.'
     }
