@@ -152,7 +152,7 @@ $summary = foreach ($p in $Profile) {
 
     # Squad by script, mode autopilot, as in tests/smoke.sh
     $choices = Join-Path $OutDir "$p-choices.json"; $payload = Join-Path $OutDir "$p-payload.json"
-    @{ confirmed = $true; squadRoot = '.copilot-tracking/squad'; runId = "live-$p"; profile = $p; naming = 'skip'
+    @{ confirmed = $true; squadRoot = '.copilot-tracking/squad'; runId = "live-$p"; profile = $p; naming = 'aliases'
        notify = @{ approvalChannel = 'in-chat'; enabled = $false }; sessionModel = 'auto' } |
         ConvertTo-Json -Depth 5 | Set-Content $choices
     & pwsh -NoProfile -File (Join-Path $scripts 'Get-SquadInitContext.ps1') -RepoRoot $repo -ChoicesPath $choices -PayloadPath $payload | Out-Null

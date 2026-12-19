@@ -18,6 +18,12 @@ Versions follow `<upstream version>-claude.<port revision>`.
 - `hve-turn-guard` no longer records a refused handoff as an owed turn, refuses to
   delete the payload of an unproven turn, and says so when a proof file is gone
   instead of pointing at it.
+- Coordinator host notes: a handoff record's deliverable must lie under the role's
+  Deliverable Root (for implementation, the change record), and `memberName` is
+  needed when an agent appears in several roster rows. With `naming: skip` the
+  upstream writer cannot record such an agent at all (Member Names are empty), so
+  `init` should recommend `aliases` for `security`, `compliance`, `azure`, `product`
+  and `full`. `tests/live-profiles.ps1` now initialises with `aliases`.
 
 ## [0.23.1-claude.12] - 2026-12-18
 

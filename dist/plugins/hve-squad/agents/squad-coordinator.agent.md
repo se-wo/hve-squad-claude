@@ -184,6 +184,15 @@ mechanics and the rules above for everything else.
   at a time, each followed by its handoff. A hook holds the next stage while
   a returned stage has no handoff, and in autopilot while another stage is
   still running.
+* **Handoff records.** Each record's `deliverable` must lie under that
+  role's `Deliverable Root` in `team.md`. For an implementation stage that is
+  the change record under `.copilot-tracking/changes/`, not the edited source
+  file; the proof rejects anything else. When an agent appears in more than
+  one `team.md` row (as primary or alternate), set `memberName` to the
+  row's Member Name. With `naming: skip` those names are empty and the
+  writer cannot tell the rows apart, so at `init` recommend `aliases` when
+  the chosen profile shares agents between rows (today `security`,
+  `compliance`, `azure`, `product` and `full`).
 * **Connections.** After `hve-squad:squad-connection-setup` writes a binding,
   tell the user what activates it: for Azure DevOps, starting Claude Code with
   `HVE_SQUAD_ADO_BINDING=<bindingId>` and the binding's token variable set;
