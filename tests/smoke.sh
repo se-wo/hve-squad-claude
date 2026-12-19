@@ -370,9 +370,56 @@ tev PostToolUse '' 'squad-ps Test-SquadTurnCompletion.ps1 -RepoRoot . -SquadRoot
 check "turn guard: proven turn lets the session finish" "[ -z \"\$(tev Stop '' '')\" ]"
 out="$(tev PostToolUse '' 'squad-ps Write-SquadHandoff.ps1 -SquadRoot r -PayloadPath h/t5.json -Quiet && squad-ps Test-SquadTurnCompletion.ps1 -RepoRoot . -SquadRoot r -ProofPath h/t5.json -ExpectedTurn 5' '{"status":"written","turn":5} {"status":"ok","verified":true}')"
 check "turn guard: handoff and proof in one command count as proven" "[ -z \"\$out\" ] && [ -z \"\$(tev Stop '' '')\" ]"
-tev PostToolUse '' 'squad-ps Write-SquadHandoff.ps1 -SquadRoot r -PayloadPath h/t4.json -Quiet' '{"turn":4}' >/dev/null
+tev PostToolUse '' 'squad-ps Write-SquadHandoff.ps1 -SquadRoot r -PayloadPath h/t4.json -Quiet' '{"status":"written","turn":4}' >/dev/null
 tev Stop '' '' >/dev/null; tev Stop '' '' >/dev/null
 check "turn guard: blocks at most twice" "[ -z \"\$(tev Stop '' '')\" ]"
+
+# 10b. Turn guard: refused handoffs, proof files, one handoff per wave before the next stage
+tev PostToolUse '' 'squad-ps Write-SquadHandoff.ps1 -SquadRoot r -PayloadPath h/t6.json -Quiet' 'Write-SquadHandoff: invalid payload: deliverable x was last modified before this turn began' >/dev/null
+check "turn guard: a refused handoff leaves no turn owed" "[ -z \"\$(tev Stop '' '')\" ]"
+mkdir -p "$tgrepo/sub/h"; echo '{}' > "$tgrepo/sub/h/t7.json"
+tev PostToolUse '' 'squad-ps Write-SquadHandoff.ps1 -SquadRoot r -PayloadPath h/t7.json -Quiet' '{"status":"written","turn":7}' >/dev/null
+out="$(tev PreToolUse '' 'rm -f h/t7.json')"
+check "turn guard: the payload of an unproven turn cannot be deleted" "[ \"\$(printf '%s' \"\$out\" | jq -r .hookSpecificOutput.permissionDecision)\" = deny ]"
+check "turn guard: other deletions pass" "[ -z \"\$(tev PreToolUse '' 'rm -f h/other.json')\" ]"
+rm -f "$tgrepo/sub/h/t7.json"
+check "turn guard: a missing proof file is named as gone" "tev Stop '' '' | jq -e '.decision == \"block\" and (.reason | test(\"h/t7.json \\\\(turn 7\\\\) no longer exists\"))' >/dev/null"
+tev Stop '' '' >/dev/null; tev Stop '' '' >/dev/null
+mkdir -p "$tgrepo/.copilot-tracking/squad"
+printf '| Role | Member Name | Agent Name (Primary) | Alternate Agents |\n| --- | --- | --- | --- |\n| privacy |  | Privacy Planner | Privacy Reviewer |\n| supply-chain |  | SSSC Planner | — |\n| tester |  | Squad Reviewer |  |\n| scribe |  | Squad Scribe | — |\n' > "$tgrepo/.copilot-tracking/squad/team.md"
+aev(){ # event subagent_type [agent_id]
+  jq -nc --arg e "$1" --arg t "$2" --arg a "${3:-}" --arg w "$tgrepo/sub" '{session_id:"smoke-wave",cwd:$w,hook_event_name:$e,tool_name:"Agent",tool_input:{subagent_type:$t,prompt:"x"},tool_response:{content:"done"}} + (if $a == "" then {} else {agent_id:$a} end)' | bash "$tg"; }
+wev(){ jq -nc --arg c "$1" --arg o "$2" --arg w "$tgrepo/sub" '{session_id:"smoke-wave",cwd:$w,hook_event_name:"PostToolUse",tool_name:"Bash",tool_input:{command:$c},tool_response:{stdout:$o}}' | bash "$tg"; }
+check "turn guard: a parallel wave dispatches freely" "[ -z \"\$(aev PreToolUse hve-squad:privacy-planner)\" ] && [ -z \"\$(aev PreToolUse hve-squad:sssc-planner)\" ]"
+aev PostToolUse hve-squad:privacy-planner >/dev/null; aev PostToolUse hve-squad:sssc-planner >/dev/null
+out="$(aev PreToolUse hve-squad:squad-reviewer)"
+check "turn guard: next stage held while the wave has no handoff" \
+  "printf '%s' \"\$out\" | jq -e '.hookSpecificOutput.permissionDecision == \"deny\" and (.hookSpecificOutput.permissionDecisionReason | test(\"privacy-planner, hve-squad:sssc-planner\"))' >/dev/null"
+check "turn guard: re-dispatching a returned stage allowed" "[ -z \"\$(aev PreToolUse hve-squad:sssc-planner)\" ]"
+check "turn guard: agents outside the roster are not held" "[ -z \"\$(aev PreToolUse hve-squad:rpi-researcher)\" ] && [ -z \"\$(aev PreToolUse Explore)\" ]"
+check "turn guard: a subagent's own dispatches are not held" "[ -z \"\$(aev PreToolUse hve-squad:squad-reviewer sub1)\" ]"
+wev 'squad-ps Write-SquadHandoff.ps1 -SquadRoot r -PayloadPath h/t8.json -Quiet' 'invalid payload' >/dev/null
+check "turn guard: a refused handoff keeps the stage held" "[ -n \"\$(aev PreToolUse hve-squad:squad-reviewer)\" ]"
+wev 'squad-ps Write-SquadHandoff.ps1 -SquadRoot r -PayloadPath h/t8.json -Quiet && squad-ps Test-SquadTurnCompletion.ps1 -RepoRoot . -SquadRoot r -ProofPath h/t8.json -ExpectedTurn 8' '{"status":"written","turn":8} {"status":"ok","verified":true}' >/dev/null
+check "turn guard: after the wave's handoff the next stage runs" "[ -z \"\$(aev PreToolUse hve-squad:squad-reviewer)\" ]"
+aev PostToolUse hve-squad:squad-reviewer >/dev/null
+check "turn guard: the cold Scribe path is never held" "[ -z \"\$(aev PreToolUse hve-squad:squad-scribe)\" ] && [ -z \"\$(aev PreToolUse hve-squad:privacy-planner)\" ]"
+aev PostToolUse hve-squad:privacy-planner >/dev/null
+aev PreToolUse hve-squad:squad-reviewer >/dev/null; aev PreToolUse hve-squad:squad-reviewer >/dev/null
+check "turn guard: holds a stage at most twice" "[ -z \"\$(aev PreToolUse hve-squad:squad-reviewer)\" ]"
+
+# 10c. Turn guard in autopilot: one stage at a time, one record per handoff
+echo '{"mode": "autopilot"}' > "$tgrepo/.copilot-tracking/squad/state.json"
+pev(){ jq -nc --arg e "$1" --arg t "$2" --arg w "$tgrepo/sub" '{session_id:"smoke-auto",cwd:$w,hook_event_name:$e,tool_name:"Agent",tool_input:{subagent_type:$t,prompt:"x"}}' | bash "$tg"; }
+check "turn guard (autopilot): the first stage runs" "[ -z \"\$(pev PreToolUse hve-squad:privacy-planner)\" ]"
+out="$(pev PreToolUse hve-squad:sssc-planner)"
+check "turn guard (autopilot): a parallel second stage is held" \
+  "printf '%s' \"\$out\" | jq -e '.hookSpecificOutput.permissionDecision == \"deny\" and (.hookSpecificOutput.permissionDecisionReason | test(\"^Autopilot: hve-squad:privacy-planner is still running\"))' >/dev/null"
+pev PostToolUse hve-squad:privacy-planner >/dev/null
+check "turn guard (autopilot): after its return the reason asks for one handoff per stage" \
+  "pev PreToolUse hve-squad:sssc-planner | jq -e '.hookSpecificOutput.permissionDecisionReason | test(\"one handoff per stage\")' >/dev/null"
+jq -nc --arg w "$tgrepo/sub" '{session_id:"smoke-auto",cwd:$w,hook_event_name:"PostToolUse",tool_name:"Bash",tool_input:{command:"squad-ps Write-SquadHandoff.ps1 -SquadRoot r -PayloadPath h/a1.json -Quiet"},tool_response:{stdout:"{\"status\":\"written\",\"turn\":2}"}}' | bash "$tg" >/dev/null
+check "turn guard (autopilot): after the stage's handoff the next stage runs" "[ -z \"\$(pev PreToolUse hve-squad:sssc-planner)\" ]"
 
 echo "----"; echo "passed $pass, failed $fail"
 [ "$fail" -eq 0 ]

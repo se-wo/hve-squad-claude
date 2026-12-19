@@ -2,6 +2,29 @@
 
 Versions follow `<upstream version>-claude.<port revision>`.
 
+## [0.23.1-claude.13] - 2026-12-19
+
+### Fixed
+
+- `hve-turn-guard` holds the next squad stage while a returned stage or wave has no
+  handoff (at most twice; re-dispatching a returned stage and the cold Scribe path
+  stay allowed). `Write-SquadHandoff.ps1` credits only deliverables written after
+  the previous handoff, so in the `design` and `compliance` live runs a handoff
+  written after the next dispatch, or one per parallel unit, was refused and the
+  turn stayed unproven. The coordinator host notes now ask, in interactive mode, for
+  one handoff per wave with `since` at the wave start. Autopilot accepts only one
+  record per handoff, so there the hook also holds a second stage while one is still
+  running: autopilot stages run one at a time.
+- `hve-turn-guard` no longer records a refused handoff as an owed turn, refuses to
+  delete the payload of an unproven turn, and says so when a proof file is gone
+  instead of pointing at it.
+- Coordinator host notes: a handoff record's deliverable must lie under the role's
+  Deliverable Root (for implementation, the change record), and `memberName` is
+  needed when an agent appears in several roster rows. With `naming: skip` the
+  upstream writer cannot record such an agent at all (Member Names are empty), so
+  `init` should recommend `aliases` for `security`, `compliance`, `azure`, `product`
+  and `full`. `tests/live-profiles.ps1` now initialises with `aliases`.
+
 ## [0.23.1-claude.12] - 2026-12-18
 
 ### Changed

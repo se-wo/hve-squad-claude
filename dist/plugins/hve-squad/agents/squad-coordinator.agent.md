@@ -174,6 +174,25 @@ mechanics and the rules above for everything else.
   turn>`. The proof only accepts the current turn, so it cannot be caught up
   later. A hook turns away the inline form and stops you from finishing while
   a turn is unproven.
+* **Handoff before the next dispatch.** The writer credits only deliverables
+  written after the previous handoff. So write and prove the handoff as soon
+  as a stage or parallel wave has returned, before you dispatch anything
+  else, and keep the payload file until the proof passed. In interactive
+  mode, write one payload for a parallel wave whose `historyRecords` cover
+  every unit that returned, with `since` set to when the wave started. In
+  autopilot the writer takes one record per handoff, so dispatch stages one
+  at a time, each followed by its handoff. A hook holds the next stage while
+  a returned stage has no handoff, and in autopilot while another stage is
+  still running.
+* **Handoff records.** Each record's `deliverable` must lie under that
+  role's `Deliverable Root` in `team.md`. For an implementation stage that is
+  the change record under `.copilot-tracking/changes/`, not the edited source
+  file; the proof rejects anything else. When an agent appears in more than
+  one `team.md` row (as primary or alternate), set `memberName` to the
+  row's Member Name. With `naming: skip` those names are empty and the
+  writer cannot tell the rows apart, so at `init` recommend `aliases` when
+  the chosen profile shares agents between rows (today `security`,
+  `compliance`, `azure`, `product` and `full`).
 * **Connections.** After `hve-squad:squad-connection-setup` writes a binding,
   tell the user what activates it: for Azure DevOps, starting Claude Code with
   `HVE_SQUAD_ADO_BINDING=<bindingId>` and the binding's token variable set;
