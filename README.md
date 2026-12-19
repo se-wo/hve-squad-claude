@@ -168,7 +168,9 @@ schlägt fehl, wenn `dist/` nicht zum Build passt. Nutzer holen das Update mit
     Nachweis prüft nur den aktuellen Zug und lässt sich nicht nachholen. Kommt eine Stufe
     oder parallele Welle zurück, hält der Hook die nächste Stufe bis zu zweimal an, bis der
     Handoff geschrieben ist; der Writer rechnet nur Ergebnisse an, die nach dem vorigen
-    Handoff entstanden sind. Abgelehnte Handoffs zählen nicht als offener Zug, und die
+    Handoff entstanden sind. Im Modus `autopilot` nimmt der Writer nur einen Eintrag pro
+    Handoff an; dort hält der Hook auch eine zweite Stufe an, solange eine andere noch
+    läuft, so dass Stufen nacheinander laufen. Abgelehnte Handoffs zählen nicht als offener Zug, und die
     Payload eines ungeprüften Zugs lässt sich nicht löschen.
 
 ## Wie die Rules wirken
@@ -425,7 +427,8 @@ der vorige Handoff geschrieben war, und der Handoff-Writer hat es deshalb als ä
 Zug abgelehnt. Die Agenten haben das als Fehlschlag gemeldet. In `compliance` hat der
 Stop-Hook danach noch auf eine schon gelöschte Payload-Datei verwiesen. Seit
 `0.23.1-claude.13` hält `hve-turn-guard` die nächste Stufe an, bis der Handoff geschrieben
-ist, verlangt einen Handoff pro Welle und merkt sich abgelehnte Handoffs nicht mehr. Reviewer legen
+ist, lässt Stufen im Modus `autopilot` nacheinander laufen und merkt sich abgelehnte
+Handoffs nicht mehr. Reviewer legen
 teils viele Probe-Dateien unter `.copilot-tracking/reviews/` ab (in `full` 13, auch Codekopien).
 
 Aus einer Claude-Code-Sitzung gestartet, bleiben die Läufe im Rechtemodus `default`; das

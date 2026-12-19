@@ -11,12 +11,15 @@
 #   PostToolUse Agent a squad stage (roster agent in team.md, not the Scribe) returned
 #                     -> its handoff is owed before the next stage
 #   PreToolUse  Agent another squad stage while a returned stage has no
-#                     handoff -> deny (at most twice): one handoff per wave,
-#                     covering every returned unit, before the next dispatch.
-#                     Write-SquadHandoff.ps1 credits only deliverables
-#                     written after the previous handoff, so a later or
-#                     split handoff is refused. Re-dispatching a returned
-#                     stage and the cold Scribe path stay allowed.
+#                     handoff -> deny (at most twice). Write-SquadHandoff.ps1
+#                     credits only deliverables written after the previous
+#                     handoff, so a handoff written after the next dispatch is
+#                     refused. Interactive: one handoff per wave, covering
+#                     every returned unit. Autopilot allows one record per
+#                     handoff, so a second stage is also held while one is
+#                     still running: stages run one at a time there.
+#                     Re-dispatching a returned stage and the cold Scribe
+#                     path stay allowed.
 #   PostToolUse Bash  Write-SquadHandoff.ps1 -PayloadPath <file> whose
 #                     receipt says "written" -> remember the turn as owed;
 #                     context note with the exact completion command.
@@ -57,6 +60,7 @@ state="${TMPDIR:-/tmp}/hve-squad-turns/$session"
 mkdir -p "$state" 2>/dev/null || exit 0
 owed="$state/${agent:-main}.owed"; blocks="$state/${agent:-main}.blocks"
 returned="$state/${agent:-main}.returned"; held="$state/${agent:-main}.held"
+inflight="$state/${agent:-main}.inflight"
 cmd="$(json_str command)"
 tool="$(json_str tool_name)"
 cwd="$(json_str cwd)"
@@ -69,6 +73,8 @@ case "$stage" in hve-squad:squad-scribe) stage="" ;; hve-squad:*) ;; *) stage=""
 if [ -n "$stage" ]; then
   top="$(git -C "${cwd:-.}" rev-parse --show-toplevel 2>/dev/null || printf '%s' "${cwd:-.}")"
   team="$top/.copilot-tracking/squad/team.md"
+  autopilot=""
+  grep -qE '"mode"[[:space:]]*:[[:space:]]*"autopilot"' "$top/.copilot-tracking/squad/state.json" 2>/dev/null && autopilot=1
   if [ -f "$team" ]; then
     awk -F'|' '/^\|/ && $4 !~ /Agent Name|---/ { print $4 "," $5 }' "$team" | tr ',' '\n' |
       sed -E 's/^[[:space:]]+|[[:space:]]+$//g; s/[[:space:]]+/-/g' | tr 'A-Z' 'a-z' |
@@ -82,15 +88,28 @@ case "$event" in
   PreToolUse)
     if [ "$tool" = Agent ] || [ "$tool" = Task ]; then
       # The cold Scribe path takes over a refused handoff: nothing is held any more.
-      case "$(json_str subagent_type)" in hve-squad:squad-scribe) rm -f "$returned" "$held"; exit 0 ;; esac
-      [ -n "$stage" ] && [ -s "$returned" ] || exit 0
-      grep -qxF "$stage" "$returned" && exit 0
+      case "$(json_str subagent_type)" in hve-squad:squad-scribe) rm -f "$returned" "$held" "$inflight"; exit 0 ;; esac
+      [ -n "$stage" ] || exit 0
+      why=""
+      if [ -s "$returned" ] && ! grep -qxF "$stage" "$returned"; then
+        list="$(paste -sd, "$returned" | sed 's/,/, /g')"
+        if [ -n "$autopilot" ]; then
+          how="Autopilot records one handoff per stage (one historyRecords entry each), so write and prove each returned stage's handoff in turn."
+        else
+          how="Write one payload whose historyRecords cover every unit of the wave that returned, with payload.since set to when the wave started if they ran in parallel; one handoff per parallel unit is refused."
+        fi
+        why="Squad stage(s) $list returned, but no handoff was written for them. Write the handoff and prove it before you dispatch $stage (coordinator-runtime.md, sections 4 and 5). Write-SquadHandoff.ps1 credits only deliverables written after the previous handoff, so a handoff written after the next dispatch is refused. $how If a stage failed without a deliverable, re-dispatch it or report the failure."
+      elif [ -n "$autopilot" ] && [ -s "$inflight" ] && ! grep -qxF "$stage" "$inflight"; then
+        why="Autopilot: $(paste -sd, "$inflight" | sed 's/,/, /g') is still running. Autopilot records one handoff per stage, and Write-SquadHandoff.ps1 credits only deliverables written after the previous handoff, so a parallel stage's handoff would be refused. Dispatch $stage after that stage returned and its handoff is written and proven."
+      fi
+      if [ -z "$why" ]; then
+        grep -qxF "$stage" "$inflight" 2>/dev/null || echo "$stage" >> "$inflight"
+        exit 0
+      fi
       n="$(cat "$held" 2>/dev/null || echo 0)"
-      if [ "$n" -ge 2 ]; then rm -f "$returned" "$held"; exit 0; fi
+      if [ "$n" -ge 2 ]; then rm -f "$returned" "$held" "$inflight"; exit 0; fi
       echo $((n + 1)) > "$held"
-      list="$(paste -sd, "$returned" | sed 's/,/, /g')"
-      reason="Squad stage(s) $list returned, but no handoff was written for them. Write the handoff and prove it before you dispatch $stage (coordinator-runtime.md, sections 4 and 5): one payload whose historyRecords cover every unit of the wave that returned, with payload.since set to when the wave started if they ran in parallel. Write-SquadHandoff.ps1 credits only deliverables written after the previous handoff, so a handoff written later, or one per parallel unit, is refused. If a stage failed without a deliverable, re-dispatch it or report the failure."
-      printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' "$(esc "$reason")"
+      printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' "$(esc "$why")"
       exit 0
     fi
     # Deleting the payload of an unproven turn makes the proof impossible.
@@ -114,6 +133,7 @@ case "$event" in
       # A background dispatch has not returned yet; only a finished stage owes a handoff.
       printf '%s' "$input" | grep -qE 'run_in_background\\?"[[:space:]]*:[[:space:]]*true' && exit 0
       [ -n "$stage" ] || exit 0
+      if [ -f "$inflight" ]; then grep -vxF "$stage" "$inflight" > "$inflight.tmp"; mv "$inflight.tmp" "$inflight"; fi
       grep -qxF "$stage" "$returned" 2>/dev/null || echo "$stage" >> "$returned"
       exit 0
     fi

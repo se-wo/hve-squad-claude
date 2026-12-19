@@ -77,7 +77,7 @@ third-party/:
   write each handoff from a payload file and prove it with
   Test-SquadTurnCompletion.ps1 before it finishes (coordinator-runtime.md,
   section 5). It also holds the next stage until the returned stage or wave
-  has its handoff, and keeps the payload of an unproven turn from being
+  has its handoff (in autopilot, also while another stage still runs), and keeps the payload of an unproven turn from being
   deleted.
 * Packs: install commands in the roster catalogs target Claude Code
   (apm install ... --target claude); external agents are fetched, pinned by

@@ -408,5 +408,18 @@ aev PostToolUse hve-squad:privacy-planner >/dev/null
 aev PreToolUse hve-squad:squad-reviewer >/dev/null; aev PreToolUse hve-squad:squad-reviewer >/dev/null
 check "turn guard: holds a stage at most twice" "[ -z \"\$(aev PreToolUse hve-squad:squad-reviewer)\" ]"
 
+# 10c. Turn guard in autopilot: one stage at a time, one record per handoff
+echo '{"mode": "autopilot"}' > "$tgrepo/.copilot-tracking/squad/state.json"
+pev(){ jq -nc --arg e "$1" --arg t "$2" --arg w "$tgrepo/sub" '{session_id:"smoke-auto",cwd:$w,hook_event_name:$e,tool_name:"Agent",tool_input:{subagent_type:$t,prompt:"x"}}' | bash "$tg"; }
+check "turn guard (autopilot): the first stage runs" "[ -z \"\$(pev PreToolUse hve-squad:privacy-planner)\" ]"
+out="$(pev PreToolUse hve-squad:sssc-planner)"
+check "turn guard (autopilot): a parallel second stage is held" \
+  "printf '%s' \"\$out\" | jq -e '.hookSpecificOutput.permissionDecision == \"deny\" and (.hookSpecificOutput.permissionDecisionReason | test(\"^Autopilot: hve-squad:privacy-planner is still running\"))' >/dev/null"
+pev PostToolUse hve-squad:privacy-planner >/dev/null
+check "turn guard (autopilot): after its return the reason asks for one handoff per stage" \
+  "pev PreToolUse hve-squad:sssc-planner | jq -e '.hookSpecificOutput.permissionDecisionReason | test(\"one handoff per stage\")' >/dev/null"
+jq -nc --arg w "$tgrepo/sub" '{session_id:"smoke-auto",cwd:$w,hook_event_name:"PostToolUse",tool_name:"Bash",tool_input:{command:"squad-ps Write-SquadHandoff.ps1 -SquadRoot r -PayloadPath h/a1.json -Quiet"},tool_response:{stdout:"{\"status\":\"written\",\"turn\":2}"}}' | bash "$tg" >/dev/null
+check "turn guard (autopilot): after the stage's handoff the next stage runs" "[ -z \"\$(pev PreToolUse hve-squad:sssc-planner)\" ]"
+
 echo "----"; echo "passed $pass, failed $fail"
 [ "$fail" -eq 0 ]

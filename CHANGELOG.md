@@ -11,8 +11,10 @@ Versions follow `<upstream version>-claude.<port revision>`.
   stay allowed). `Write-SquadHandoff.ps1` credits only deliverables written after
   the previous handoff, so in the `design` and `compliance` live runs a handoff
   written after the next dispatch, or one per parallel unit, was refused and the
-  turn stayed unproven. The coordinator host notes now ask for one handoff per wave
-  with `since` at the wave start.
+  turn stayed unproven. The coordinator host notes now ask, in interactive mode, for
+  one handoff per wave with `since` at the wave start. Autopilot accepts only one
+  record per handoff, so there the hook also holds a second stage while one is still
+  running: autopilot stages run one at a time.
 - `hve-turn-guard` no longer records a refused handoff as an owed turn, refuses to
   delete the payload of an unproven turn, and says so when a proof file is gone
   instead of pointing at it.
